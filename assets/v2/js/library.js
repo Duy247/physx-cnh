@@ -37,10 +37,14 @@
   const reset = root.querySelector('[data-reset]');
 
   const labels = { book: 'Sách', material: 'Chuyên đề', paper: 'Đề thi', magazine: 'Tạp chí' };
-  const roleLabels = { problem: 'Đề', solution: 'Đáp án' };
+  const roleLabels = { problem: 'Đề bài', solution: 'Lời giải', reference: 'Tham khảo', marking: 'Thang điểm' };
+  const roleBar = root.querySelector('[data-roles]');
+  const roleButtons = [...roleBar.querySelectorAll('button')];
+  let role = 'all';
   let visible = Math.min(documents.length + 30, history.state?.visible || 30);
 
   const params = new URLSearchParams(location.search);
+  if (roleButtons.some(b => b.dataset.role === params.get('role'))) role = params.get('role');
   // Preserve text entered while the network request was in flight.
   if (input.value === input.defaultValue) input.value = params.get('q') || input.value;
   if (navigator.platform.includes('Mac')) root.querySelector('kbd').textContent = '⌘ K';
@@ -90,11 +94,12 @@
     language: languageSelect?.value || 'all',
     competition: (kindSelect?.value) === 'paper' ? competitionSelect?.value || 'all' : 'all',
     year: (kindSelect?.value) === 'paper' ? yearSelect?.value || 'all' : 'all',
-    sort: sortSelect?.value || 'title',
+    role: kindSelect.value === 'paper' ? role : 'all',
+    sort: sortSelect.value,
   });
-  const syncUrl = ({ q, kind, language, competition, year, sort }) => {
+  const syncUrl = ({ q, kind, language, competition, year, role, sort }) => {
     const url = new URL(location.href);
-    [['q', q], ['kind', kind === 'all' ? '' : kind], ['language', language === 'all' ? '' : language], ['competition', competition === 'all' ? '' : competition], ['year', year === 'all' ? '' : year], ['sort', sort === 'catalog' ? '' : sort]].forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+    [['q', q], ['kind', kind === 'all' ? '' : kind], ['language', language === 'all' ? '' : language], ['competition', competition === 'all' ? '' : competition], ['year', year === 'all' ? '' : year], ['role', role === 'all' ? '' : role], ['sort', sort === 'catalog' ? '' : sort]].forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
     if (kind !== root.dataset.initialKind || kind === 'all') url.searchParams.delete('orbit');
     history.replaceState({ visible }, '', url);
   };
@@ -153,8 +158,9 @@
       ? pair.find(d => d.slug !== document.slug) : null;
     const linked = partner ? `<a class="companion" href="/document/${encodeURIComponent(partner.slug)}">${partner.role === 'solution' ? 'Mở lời giải' : 'Mở đề bài'} ↗</a>` : '';
     const paperType = document.paperType ? (document.paperType === 'theoretical' ? 'Lý thuyết' : document.paperType === 'experimental' ? 'Thực nghiệm' : document.paperType) : '';
-    const facts = [paperType, roleLabels[document.role] || document.role || '', String(document.language).toUpperCase(), document.pages ? `${document.pages} trang` : '', document.addedAt ? `thêm ${addedDate(document.addedAt)}` : ''].filter(Boolean).join(' · ');
-    return `<article class="card" data-slug="${escape(document.slug)}">${visual}<div><p class="meta"><span>${escape(labels[document.kind] || 'Tài liệu')}</span> ${escape(facts)}</p><h2><a href="/document/${encodeURIComponent(document.slug)}">${escape(document.title)}</a></h2>${authors ? `<p class="author">${escape(authors)}</p>` : ''}${document.description ? `<p class="description">${escape(document.description)}</p>` : ''}${linked}</div>${arrow}</article>`;
+    const type = document.kind === 'paper' && roleLabels[document.role] || labels[document.kind] || 'Tài liệu';
+    const facts = [paperType, document.role && !roleLabels[document.role] ? document.role : '', String(document.language).toUpperCase(), document.pages ? `${document.pages} trang` : '', document.addedAt ? `thêm ${addedDate(document.addedAt)}` : ''].filter(Boolean).join(' · ');
+    return `<article class="card" data-type="${escape(document.kind)}" data-part="${escape(document.role)}" data-slug="${escape(document.slug)}">${visual}<div><p class="meta"><span>${escape(type)}</span> ${escape(facts)}</p><h2><a href="/document/${encodeURIComponent(document.slug)}">${escape(document.title)}</a></h2>${authors ? `<p class="author">${escape(authors)}</p>` : ''}${document.description ? `<p class="description">${escape(document.description)}</p>` : ''}${linked}</div>${arrow}</article>`;
   };
   let results = [];
   let drawn = 0;
@@ -178,12 +184,16 @@
     more.hidden = drawn >= results.length;
   };
   const render = (initial = false) => {
+    if (kindSelect.value !== 'paper') role = 'all';
     const current = state();
+    roleBar.hidden = current.kind !== 'paper';
+    for (const button of roleButtons) button.setAttribute('aria-pressed', String(current.role === button.dataset.role));
     syncUrl(current);
     const tokens = normalize(current.q).split(/\s+/).filter(Boolean);
     const unfiltered = !tokens.length && current.kind === 'all' && current.language === 'all';
     results = unfiltered ? ordered(current.sort) : ordered(current.sort).filter(d =>
       (current.kind === 'all' || d.kind === current.kind) &&
+      (current.role === 'all' || d.role === current.role) &&
       (current.language === 'all' || d.language === current.language) &&
       (current.competition === 'all' || d.competition === current.competition) &&
       (current.year === 'all' || String(d.year) === current.year) && matches(d, tokens));
@@ -240,7 +250,12 @@
   yearSelect?.addEventListener('change', update);
   sortSelect?.addEventListener('change', update);
   more.addEventListener('click', () => { visible += 30; draw(); syncUrl(state()); });
+  for (const button of roleButtons) button.onclick = () => {
+    role = button.dataset.role;
+    update();
+  };
   const resetAll = () => {
+    role = 'all';
     input.value = '';
     if (kindSelect) kindSelect.value = 'all';
     languageSelect.value = 'all';
@@ -250,6 +265,7 @@
     update();
   };
   root.querySelector('[data-filter-clear]').onclick = () => {
+    role = 'all';
     kindSelect.value = languageSelect.value = competitionSelect.value = yearSelect.value = 'all';
     sortSelect.value = 'catalog';
     update();

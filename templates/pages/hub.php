@@ -7,11 +7,19 @@
     </nav>
     <a class="deepSpaceGateway" href="https://astronomy.physx-cnh.com" aria-label="Đi xa hơn đến không gian Thiên văn học">
       <span class="deepSpaceCore" aria-hidden="true"></span>
-      <span class="deepSpaceText">Đi xa hơn</span><span class="deepSpaceArrow" aria-hidden="true">↗</span>
+      <span class="deepSpaceText">Thiên văn</span><span class="deepSpaceArrow" aria-hidden="true">↗</span>
     </a>
   </div></div>
   <div class="noise" aria-hidden="true"></div>
-  <section class="hero" aria-label="CNH Study Hub"></section>
+  <section class="hero" aria-label="CNH Study Hub">
+    <div class="atlasIntro">
+      <p class="atlasIndex">THPT Chuyên Nguyễn Huệ</p>
+      <h1>CNH <span>Study Hub</span></h1>
+      <p class="atlasLead">Kho học liệu mở của cộng đồng học sinh chuyên Vật lý.</p>
+      <a class="atlasPrimary" href="/library">Mở thư viện <?= icon('arrow',18) ?></a>
+      <p class="atlasCount"><?= number_format($count, 0, ',', '.') ?> tài liệu Vật lý</p>
+    </div>
+  </section>
   <?php $showcaseImages = [
       '/physics/img/begiang_2019.jpg', '/physics/img/image2.jpg', '/physics/img/image3.jpg',
       '/physics/img/image4.jpg', '/physics/img/image5.jpg', '/physics/img/image8.jpg',
@@ -36,7 +44,7 @@
   </section>
   <section class="fields" id="fields" aria-labelledby="fields-title" data-field-orbit>
     <div class="fieldStage">
-      <h1 class="sectionTitle" id="fields-title">Lĩnh vực</h1>
+      <h2 class="sectionTitle" id="fields-title">Lĩnh vực</h2>
       <div class="fieldGrid">
         <a href="/physics" aria-label="Mở không gian Vật lý" class="fieldCard physicsCard" data-field-card>
           <div class="cardGlow" aria-hidden="true"></div>

@@ -27,6 +27,15 @@
   </div>
   <div class="spectralWash" aria-hidden="true"></div>
   <section class="hero" aria-label="PhysX-CNH">
+    <div class="atlasIntro">
+      <p class="atlasIndex">PhysX-CNH · Thư viện</p>
+      <h1>Vật lý</h1>
+      <nav class="atlasKinds" aria-label="Duyệt theo loại">
+        <?php foreach ($kindLabels as $key => $label): ?>
+          <a href="/library?kind=<?= e($key) ?>"><span><?= e($label) ?></span><small><?= number_format($counts[$key], 0, ',', '.') ?></small><?= icon('arrow',16) ?></a>
+        <?php endforeach; ?>
+      </nav>
+    </div>
     <details class="relay" data-relay>
       <summary class="trigger"><span class="beacon"><?= icon('satellite',18) ?><i></i></span><span class="triggerCopy"><strong>Houston, tài liệu tới</strong><small>Đã nhận <?= str_pad((string) count($inbound), 2, '0', STR_PAD_LEFT) ?> tín hiệu</small></span><span class="chevron">⌄</span></summary>
       <div class="transmission"><header><span><?= icon('satellite',14) ?> Tiếp sóng / <b data-relay-source>K2-18 b</b></span><b>Đang nhận</b></header><div class="message"><strong>Tài liệu mới vào quỹ đạo</strong></div><ol>
@@ -37,10 +46,22 @@
   </section>
   <section class="observatory">
     <section class="shelf">
-      <h1>Thư viện Vật lý</h1>
+      <p class="atlasIndex">Tra cứu nhanh</p>
+      <h2>Kho tài liệu</h2>
+      <div class="atlasLinks">
       <?php foreach ($kindLabels as $key => $label): ?>
-        <a href="/library?kind=<?= e($key) ?>"><?= e($label) ?> ↗</a>
+        <a href="/library?kind=<?= e($key) ?>"><?= e($label) ?> <small><?= number_format($counts[$key], 0, ',', '.') ?></small> <?= icon('arrow',16) ?></a>
       <?php endforeach; ?>
+      </div>
+      <?php if ($years): ?>
+        <h2>Olympic Vật lý quốc tế</h2>
+        <nav class="atlasYears" aria-label="Đề IPhO theo năm">
+          <?php foreach ($years as $year): ?>
+            <a href="/library?kind=paper&amp;competition=ipho&amp;year=<?= $year ?>">IPhO <?= $year ?></a>
+          <?php endforeach; ?>
+          <a href="/library?kind=paper&amp;competition=ipho">Tất cả các năm <?= icon('arrow',16) ?></a>
+        </nav>
+      <?php endif; ?>
     </section>
   </section>
 </main>

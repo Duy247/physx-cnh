@@ -24,6 +24,11 @@ $initialCount = count($initialDocuments);
     </aside>
     <div class="matches">
     <div data-active></div>
+    <div class="paperTabs" data-roles hidden role="group" aria-label="Nội dung đề thi">
+      <button type="button" data-role="all" aria-pressed="true">Tất cả</button>
+      <button type="button" data-role="problem" aria-pressed="false">Đề bài</button>
+      <button type="button" data-role="solution" aria-pressed="false">Lời giải</button>
+    </div>
     <div class="resultHeading" role="status"><p><strong data-result-count><?= $initialCount ?></strong> tài liệu phù hợp</p><button type="button" data-clear hidden>Đặt lại</button></div>
     <noscript>Hãy bật JavaScript để tìm kiếm và lọc toàn bộ thư viện.</noscript>
     <p data-loading role="status">Đang tải bộ tìm kiếm…</p>
@@ -37,7 +42,7 @@ $initialCount = count($initialDocuments);
               !empty($doc['addedAt']) ? 'thêm ' . implode('/', array_reverse(explode('-', $doc['addedAt']))) : '',
           ]);
         ?>
-          <article class="card preview" data-slug="<?= e($doc['slug']) ?>">
+          <article class="card preview" data-type="<?= e($doc['kind']) ?>" data-slug="<?= e($doc['slug']) ?>">
             <span class="cardVisual"><?php if ($cover): ?><img src="<?= e($cover) ?>" alt="" loading="lazy" decoding="async" width="82" height="112"><?php endif; ?></span>
             <div>
               <p class="meta"><span><?= e($kindLabels[$doc['kind']] ?? 'PDF') ?></span> <?= e(implode(' · ', $facts)) ?></p>

@@ -382,6 +382,15 @@ test('reader saves the page locally and reopens it from the shelf', async ({ pag
   await page.locator('#studyMenu summary').click();
   await page.getByRole('button', {name:'Đánh dấu trang'}).click();
   await expect(page.getByRole('button', {name:'Bỏ dấu trang'})).toBeVisible();
+  await page.locator('[data-focus]').click();
+  await expect(page.locator('#mainContainer > .toolbar')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#mainContainer > .toolbar')).toBeVisible();
+  await page.evaluate(() => { window.PDFViewerApplication.pdfViewer.currentPageNumber = 1; });
+  await expect(page.locator('#pageNumber')).toHaveValue('1');
+  await page.locator('#studyMenu summary').click();
+  await page.locator('#studyMenu nav button').click();
+  await expect(page.locator('#pageNumber')).toHaveValue('2');
   await page.goto('/library');
   const link = page.locator('[data-shelf] a').first();
   await expect(link).toHaveText('fixture · Trang 2');
@@ -440,4 +449,29 @@ test('library reuses the initial document links when the index arrives', async (
   await page.locator('[data-ready]').waitFor();
   expect(await first.evaluate(el => el.isConnected)).toBe(true);
   await expect(page.locator('.card')).toHaveCount(30);
+});
+
+test('landing shortcuts and IPhO years lead to matching records', async ({page}) => {
+  await page.goto('/');
+  await page.locator('.atlasPrimary').click();
+  await expect(page).toHaveURL('/library');
+  await page.goto('/physics');
+  const year = page.locator('.atlasYears a').first();
+  const selected = (await year.innerText()).match(/\d{4}/)[0];
+  await year.click();
+  await page.locator('[data-ready]').waitFor();
+  await expect(page.locator('.paperGroup > h2').first()).toContainText(selected);
+  await expect(page.locator('[data-result-count]')).not.toHaveText('0');
+});
+
+test('share links keep exam roles and allow switching between problems and solutions', async ({page}) => {
+  await page.goto('/library?kind=paper&competition=ipho&year=2024');
+  for (const role of ['problem','solution']) {
+    await page.locator('[data-role=' + role + ']').click();
+    await expect(page).toHaveURL(new RegExp('role=' + role));
+    await page.reload();
+    await expect(page.locator('[data-role=' + role + ']')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('.paperGroup .card').first()).toHaveAttribute('data-part', role);
+    await expect(page.locator('.paperGroup .card:not([data-part=' + role + '])')).toHaveCount(0);
+  }
 });

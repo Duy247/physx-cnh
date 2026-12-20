@@ -66,3 +66,34 @@
   .archive a { scroll-margin-top:130px; }
   body:has(.filterSheet[open]) { overflow:hidden; }
 }
+
+/* Show document identity first and keep publishing details quiet. */
+.archive .page-title { font-size:clamp(2.1rem,4.4vw,3.25rem); }
+.archive .page-kicker { letter-spacing:.09em; }
+.archive .queryBar { padding-bottom:4px; }
+.explorer .search { border-color:#53817e; }
+.card { border-color:#cad8cf; border-radius:6px; align-items:start; }
+.cardVisual { position:relative; }
+.cardVisual img { display:block; object-fit:contain; background:white; border:1px solid #dfe5de; box-shadow:1px 2px 0 white,2px 3px 0 #bbcac4,2px 6px 10px #143a4017; }
+.card .meta { color:#456461; font:400 .76rem/1.65 var(--font-physics); }
+.card .meta span { display:block; margin-bottom:3px; color:var(--blue); text-transform:uppercase; font:600 .7rem/1.4 var(--font-geist-mono); letter-spacing:.09em; }
+.card h2 { color:var(--ocean); margin:7px 0 4px; font-size:1.1rem; line-height:1.36; }
+.card:hover h2,.card:focus-within h2 { text-decoration:underline; text-underline-offset:3px; }
+.card[data-part="solution"] .meta span { color:#8a421e; }
+.card .author { color:var(--blue); font-size:.88rem; }
+.list .card .meta span { display:inline; margin-right:10px; }
+.list .card h2 { font-size:1rem; }
+.paperTabs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 4px; }
+.paperTabs button { flex:1; max-width:130px; border-radius:6px; padding:0 8px; }
+.paperTabs [aria-pressed=true] { color:white; background:var(--ocean); border-color:var(--ocean); }
+.paperGroup>h2 { padding:12px 0; margin:0; color:var(--ocean); border-top:2px solid var(--blue); border-bottom:none; font:400 1.5rem/1.25 Georgia,serif; }
+@media(max-width:760px) {
+  .archive .page-kicker { font-size:.7rem; }
+  .archive .page-title { font-size:2rem; }
+  .archive .queryBar { gap:8px; padding-bottom:10px; }
+  .explorer .card { grid-template-columns:62px minmax(0,1fr); }
+  .explorer .list .card { grid-template-columns:42px minmax(0,1fr); }
+  .card h2 { font-size:1rem; }
+  .paperGroup>h2 { font-size:1.3rem; }
+  .paperTabs button { font-size:.85rem; }
+}
