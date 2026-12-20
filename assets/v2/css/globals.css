@@ -172,3 +172,5 @@ body.hub-site,body.physics-site {
   .site-header .site-brand-context { display:none; }
   .site-header .desktop-nav { gap:16px; }
 }
+.hub-site .site-header :is(.icon-link, .mobile-menu summary) { border:1px solid var(--rule); border-radius:50%; }
+.immersive-landing .physics-main .heroActions a:last-child { background:var(--ivory); color:var(--ocean); }

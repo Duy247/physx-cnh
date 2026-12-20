@@ -2,13 +2,17 @@
   const root = document.querySelector('[data-library]');
   if (!root) return;
   const loading = root.querySelector('[data-loading]');
+  const yieldForInput = () => window.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
   const controls = root.querySelectorAll('select, [data-view], [data-open]');
   for (const control of controls) control.disabled = true;
   let documents;
   try {
     const response = await fetch(location.pathname + '?index=1');
     if (!response.ok) throw Error(response.status);
-    documents = await response.json();
+    const raw = await response.text();
+    await yieldForInput();
+    documents = JSON.parse(raw);
+    await yieldForInput();
     if (!Array.isArray(documents)) throw Error('Invalid index');
   } catch {
     loading.innerHTML = 'Không tải được bộ tìm kiếm. <button type="button">Thử lại</button>';
@@ -51,15 +55,32 @@
 
   const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd');
   const escape = (value) => String(value || '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]));
-  const paperDocuments = documents.filter((document) => document.kind === 'paper' && document.competition && document.year);
-  const addOptions = (select, values) => values.forEach(([value, text]) => select?.insertAdjacentHTML('beforeend', `<option value="${escape(value)}">${escape(text)}</option>`));
-  addOptions(competitionSelect, [...new Map(paperDocuments.map((document) => [document.competition, document.competitionLabel || document.competition])).entries()].sort((left, right) => left[1].localeCompare(right[1], 'vi')));
-  const yearLabel = (year) => year === 'Collection' ? 'Tuyển tập' : year;
-  addOptions(yearSelect, [...new Set(paperDocuments.map((document) => String(document.year)))].sort((left, right) => (right === 'Collection') - (left === 'Collection') || Number(right) - Number(left)).map((year) => [year, yearLabel(year)]));
-  restore(competitionSelect, 'competition');
-  restore(yearSelect, 'year');
-  const dates = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
-  const addedDate = (value) => value ? dates.format(new Date(`${value}T00:00:00Z`)) : '';
+  const yearLabel = year => year === 'Collection' ? 'Tuyển tập' : year;
+  const addedDate = value => value.split('-').reverse().join('/');
+  let filtersReady = false;
+  function paperOptions() {
+    if (filtersReady) return;
+    const years = new Set();
+    const competitions = new Map();
+    for (const d of documents) {
+      if (d.kind !== 'paper' || !d.competition || !d.year) continue;
+      years.add(String(d.year));
+      competitions.set(d.competition, d.competitionLabel || d.competition);
+    }
+    const byName = new Intl.Collator('vi');
+    competitionSelect.append(...[...competitions]
+      .sort((a,b) => byName.compare(a[1], b[1]))
+      .map(([id, label]) => new Option(label, id)));
+    yearSelect.append(...[...years]
+      .sort((a,b) => (b === 'Collection') - (a === 'Collection') || Number(b) - Number(a))
+      .map(year => new Option(yearLabel(year), year)));
+    filtersReady = true;
+  }
+  if (kindSelect.value === 'paper') {
+    paperOptions();
+    restore(competitionSelect, 'competition');
+    restore(yearSelect, 'year');
+  }
   const fileIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
   const arrow = '<svg class="arrow" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M7 17 17 7M7 7h10v10"/></svg>';
 
@@ -79,19 +100,25 @@
   };
   const orders = new Map([['catalog', documents]]);
   const searchKey = d => d.searchText ??= normalize([d.title, ...(d.authors || []), d.description, d.competitionLabel, d.competition, d.year].join(' '));
+  // Normalize in short batches during spare time. A query can fill any remaining keys.
   if ('requestIdleCallback' in window) {
     let next = 0;
     const warm = deadline => {
-      while (next < documents.length && deadline.timeRemaining() > 2) searchKey(documents[next++]);
+      const end = Math.min(next + 48, documents.length);
+      while (next < end && deadline.timeRemaining() > 4) searchKey(documents[next++]);
       if (next < documents.length) requestIdleCallback(warm);
     };
     requestIdleCallback(warm);
   }
-  const collator = new Intl.Collator('vi', { numeric: true });
+  let sorter;
+  function compare(a,b) {
+    sorter ??= new Intl.Collator('vi', { numeric:true });
+    return sorter.compare(a,b);
+  }
   function ordered(sort) {
     if (!orders.has(sort)) {
       const key = d => sort === 'author' ? d.authors?.[0] || d.title : d.title;
-      orders.set(sort, [...documents].sort((a,b) => collator.compare(key(a), key(b))));
+      orders.set(sort, [...documents].sort((a,b) => compare(key(a), key(b))));
     }
     return orders.get(sort);
   }
@@ -102,18 +129,26 @@
   }
   const pairs = new Map();
   const pairKey = d => JSON.stringify([d.competition, d.year, d.paperType, d.problemNumber, d.scope, d.language]);
-  for (const d of paperDocuments) {
-    if (!d.paperType || d.problemNumber == null || !['problem','solution'].includes(d.role)) continue;
-    const key = pairKey(d);
-    if (!pairs.has(key)) pairs.set(key, []);
-    pairs.get(key).push(d);
+  let paired = false;
+  function companionGroup(doc) {
+    if (!paired) {
+      for (const d of documents) {
+        if (d.kind !== 'paper' || !d.competition || !d.year || !d.paperType ||
+            d.problemNumber == null || !['problem','solution'].includes(d.role)) continue;
+        const key = pairKey(d);
+        if (!pairs.has(key)) pairs.set(key, []);
+        pairs.get(key).push(d);
+      }
+      paired = true;
+    }
+    return pairs.get(pairKey(doc));
   }
   const card = (document) => {
     const visual = document.cover
       ? `<span class="cardVisual hasCover"><img src="${escape(document.cover)}" alt="" loading="lazy" decoding="async" width="82" height="112"></span>`
       : `<span class="cardVisual">${fileIcon}</span>`;
     const authors = (document.authors || []).join(', ');
-    const pair = document.kind === 'paper' ? pairs.get(pairKey(document)) : null;
+    const pair = document.kind === 'paper' ? companionGroup(document) : null;
     const partner = pair?.length === 2 && pair[0].role !== pair[1].role
       ? pair.find(d => d.slug !== document.slug) : null;
     const linked = partner ? `<a class="companion" href="/document/${encodeURIComponent(partner.slug)}">${partner.role === 'solution' ? 'Mở lời giải' : 'Mở đề bài'} ↗</a>` : '';
@@ -146,17 +181,18 @@
     const current = state();
     syncUrl(current);
     const tokens = normalize(current.q).split(/\s+/).filter(Boolean);
-    results = ordered(current.sort).filter(d =>
+    const unfiltered = !tokens.length && current.kind === 'all' && current.language === 'all';
+    results = unfiltered ? ordered(current.sort) : ordered(current.sort).filter(d =>
       (current.kind === 'all' || d.kind === current.kind) &&
       (current.language === 'all' || d.language === current.language) &&
       (current.competition === 'all' || d.competition === current.competition) &&
       (current.year === 'all' || String(d.year) === current.year) && matches(d, tokens));
     if (current.kind === 'paper' && current.sort === 'catalog') {
-      results.sort((a,b) => collator.compare(a.competitionLabel || '', b.competitionLabel || '') ||
-        collator.compare(String(b.year || ''), String(a.year || '')) ||
-        collator.compare(a.paperType || '', b.paperType || '') ||
-        collator.compare(String(a.problemNumber ?? ''), String(b.problemNumber ?? '')) ||
-        collator.compare(a.role || '', b.role || ''));
+      results.sort((a,b) => compare(a.competitionLabel || '', b.competitionLabel || '') ||
+        compare(String(b.year || ''), String(a.year || '')) ||
+        compare(a.paperType || '', b.paperType || '') ||
+        compare(String(a.problemNumber ?? ''), String(b.problemNumber ?? '')) ||
+        compare(a.role || '', b.role || ''));
     }
     groups.clear();
     const previews = initial ? [...grid.querySelectorAll('.preview')] : [];
@@ -165,7 +201,7 @@
     if (!reuse) grid.replaceChildren();
     drawn = reuse ? previews.length : 0;
     draw();
-    heading.textContent = heading.dataset.collection ||
+    if (!initial || current.kind !== root.dataset.initialKind) heading.textContent = heading.dataset.collection ||
       ({ all: 'Thư viện Vật lý', paper: 'Đề thi & đáp án' })[current.kind] || labels[current.kind];
     root.querySelector('[data-active]').textContent =
       [kindSelect, competitionSelect, yearSelect, languageSelect]
@@ -192,7 +228,8 @@
   });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') update(); });
   kindSelect.addEventListener('change', () => {
-    if (kindSelect.value !== 'paper') {
+    if (kindSelect.value === 'paper') paperOptions();
+    else {
       competitionSelect.value = 'all';
       yearSelect.value = 'all';
     }

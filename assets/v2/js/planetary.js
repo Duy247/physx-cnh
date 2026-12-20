@@ -342,7 +342,7 @@ if (host && lite) {
       if (variant === 'hub') {
         // Keep the orbital plane legible: mostly overhead, with just enough
         // perspective to preserve depth without letting planets hide behind the Sun.
-        camera.position.y=portrait?16.2:wide?11.5:13.4;
+        camera.position.y=portrait?Math.max(17.8,8.4/camera.aspect):wide?11.5:13.4;
         camera.position.z=portrait?5.8:wide?4.3:4.9;
       } else {
         camera.position.y=.2;

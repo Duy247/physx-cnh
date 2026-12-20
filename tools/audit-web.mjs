@@ -19,6 +19,7 @@ try {
       await page.locator(ready).first().waitFor();
       if (name === 'guide' && profile === 'desktop') await page.locator('[data-diagram] canvas').first().waitFor();
       await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       await page.screenshot({ path: 'web-audit/' + profile + '-' + name + '.png' });
     }
     await page.close();
