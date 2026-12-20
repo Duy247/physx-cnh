@@ -2,6 +2,8 @@
   const root = document.querySelector('[data-library]');
   if (!root) return;
   const loading = root.querySelector('[data-loading]');
+  const controls = root.querySelectorAll('select, [data-view], [data-open]');
+  for (const control of controls) control.disabled = true;
   let documents;
   try {
     const response = await fetch(location.pathname + '?index=1');
@@ -14,6 +16,7 @@
     return;
   }
   loading.hidden = true;
+  for (const control of controls) control.disabled = false;
   const input = root.querySelector('[data-search]');
   const kindSelect = root.querySelector('[data-kind]');
   const languageSelect = root.querySelector('[data-language]');
@@ -37,19 +40,24 @@
   // Preserve text entered while the network request was in flight.
   if (input.value === input.defaultValue) input.value = params.get('q') || input.value;
   if (navigator.platform.includes('Mac')) root.querySelector('kbd').textContent = '⌘ K';
-  if (kindSelect && params.get('kind') && [...kindSelect.options].some((option) => option.value === params.get('kind'))) kindSelect.value = params.get('kind');
-  if (languageSelect && params.get('language')) languageSelect.value = params.get('language');
-  if (sortSelect && params.get('sort')) sortSelect.value = params.get('sort');
+  function restore(select, key) {
+    const value = params.get(key);
+    if (value && [...select.options].some(option => option.value === value)) select.value = value;
+    else select.selectedIndex = 0;
+  }
+  restore(kindSelect, 'kind');
+  restore(languageSelect, 'language');
+  restore(sortSelect, 'sort');
 
-  const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi').replace(/đ/g, 'd');
+  const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd');
   const escape = (value) => String(value || '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]));
   const paperDocuments = documents.filter((document) => document.kind === 'paper' && document.competition && document.year);
   const addOptions = (select, values) => values.forEach(([value, text]) => select?.insertAdjacentHTML('beforeend', `<option value="${escape(value)}">${escape(text)}</option>`));
   addOptions(competitionSelect, [...new Map(paperDocuments.map((document) => [document.competition, document.competitionLabel || document.competition])).entries()].sort((left, right) => left[1].localeCompare(right[1], 'vi')));
   const yearLabel = (year) => year === 'Collection' ? 'Tuyển tập' : year;
   addOptions(yearSelect, [...new Set(paperDocuments.map((document) => String(document.year)))].sort((left, right) => (right === 'Collection') - (left === 'Collection') || Number(right) - Number(left)).map((year) => [year, yearLabel(year)]));
-  if (competitionSelect && params.get('competition')) competitionSelect.value = params.get('competition');
-  if (yearSelect && params.get('year')) yearSelect.value = params.get('year');
+  restore(competitionSelect, 'competition');
+  restore(yearSelect, 'year');
   const dates = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
   const addedDate = (value) => value ? dates.format(new Date(`${value}T00:00:00Z`)) : '';
   const fileIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
@@ -65,11 +73,11 @@
   });
   const syncUrl = ({ q, kind, language, competition, year, sort }) => {
     const url = new URL(location.href);
-    [['q', q], ['kind', kind === 'all' ? '' : kind], ['language', language === 'all' ? '' : language], ['competition', competition === 'all' ? '' : competition], ['year', year === 'all' ? '' : year], ['sort', sort === 'title' ? '' : sort]].forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+    [['q', q], ['kind', kind === 'all' ? '' : kind], ['language', language === 'all' ? '' : language], ['competition', competition === 'all' ? '' : competition], ['year', year === 'all' ? '' : year], ['sort', sort === 'catalog' ? '' : sort]].forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
     if (kind !== root.dataset.initialKind || kind === 'all') url.searchParams.delete('orbit');
     history.replaceState({ visible }, '', url);
   };
-  const orders = new Map();
+  const orders = new Map([['catalog', documents]]);
   const searchKey = d => d.searchText ??= normalize([d.title, ...(d.authors || []), d.description, d.competitionLabel, d.competition, d.year].join(' '));
   if ('requestIdleCallback' in window) {
     let next = 0;
@@ -134,7 +142,7 @@
     drawn += page.length;
     more.hidden = drawn >= results.length;
   };
-  const render = () => {
+  const render = (initial = false) => {
     const current = state();
     syncUrl(current);
     const tokens = normalize(current.q).split(/\s+/).filter(Boolean);
@@ -143,7 +151,7 @@
       (current.language === 'all' || d.language === current.language) &&
       (current.competition === 'all' || d.competition === current.competition) &&
       (current.year === 'all' || String(d.year) === current.year) && matches(d, tokens));
-    if (current.kind === 'paper' && current.sort === 'title') {
+    if (current.kind === 'paper' && current.sort === 'catalog') {
       results.sort((a,b) => collator.compare(a.competitionLabel || '', b.competitionLabel || '') ||
         collator.compare(String(b.year || ''), String(a.year || '')) ||
         collator.compare(a.paperType || '', b.paperType || '') ||
@@ -151,8 +159,11 @@
         collator.compare(a.role || '', b.role || ''));
     }
     groups.clear();
-    grid.replaceChildren();
-    drawn = 0;
+    const previews = initial ? [...grid.querySelectorAll('.preview')] : [];
+    const reuse = previews.length && current.kind !== 'paper' && !current.q &&
+      previews.every((el, i) => el.dataset.slug === results[i]?.slug);
+    if (!reuse) grid.replaceChildren();
+    drawn = reuse ? previews.length : 0;
     draw();
     heading.textContent = heading.dataset.collection ||
       ({ all: 'Thư viện Vật lý', paper: 'Đề thi & đáp án' })[current.kind] || labels[current.kind];
@@ -161,6 +172,7 @@
         .filter(select => select.value !== 'all' && (current.kind === 'paper' || ![competitionSelect, yearSelect].includes(select)))
         .map(select => select.selectedOptions[0]?.textContent).join(' · ');
     count.textContent = String(results.length);
+    root.querySelector('[data-close]').textContent = 'Xem kết quả (' + results.length + ')';
 
     more.hidden = results.length <= visible;
     empty.hidden = results.length !== 0;
@@ -179,7 +191,13 @@
     timer = setTimeout(update, 140);
   });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') update(); });
-  kindSelect?.addEventListener('change', update);
+  kindSelect.addEventListener('change', () => {
+    if (kindSelect.value !== 'paper') {
+      competitionSelect.value = 'all';
+      yearSelect.value = 'all';
+    }
+    update();
+  });
   languageSelect?.addEventListener('change', update);
   competitionSelect?.addEventListener('change', update);
   yearSelect?.addEventListener('change', update);
@@ -191,13 +209,18 @@
     languageSelect.value = 'all';
     if (competitionSelect) competitionSelect.value = 'all';
     if (yearSelect) yearSelect.value = 'all';
-    sortSelect.value = 'title';
+    sortSelect.value = 'catalog';
+    update();
+  };
+  root.querySelector('[data-filter-clear]').onclick = () => {
+    kindSelect.value = languageSelect.value = competitionSelect.value = yearSelect.value = 'all';
+    sortSelect.value = 'catalog';
     update();
   };
   clear.addEventListener('click', resetAll);
   reset.addEventListener('click', resetAll);
   document.addEventListener('keydown', (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); input.focus(); }
+    if (!dialog.open && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); input.focus(); }
   });
   const view = root.querySelector('[data-view]');
   function layout(list) {
@@ -225,5 +248,5 @@
   root.querySelector('[data-close]').onclick = () => dialog.close();
   matchMedia('(max-width: 760px)').onchange = () => dialog.close();
   root.dataset.ready = 'true';
-  render();
+  render(true);
 })();
