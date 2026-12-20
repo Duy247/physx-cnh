@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+if (!isset($catalogService, $version, $documents)) {
+    http_response_code(404);
+    exit;
+}
+
 // Revalidate independently of the HTML and all filter/query parameters.
 $etag = '"' . hash('sha256', 'index-v2|' . $version . '|' . $collectionId) . '"';
 header('Content-Type: application/json; charset=utf-8');

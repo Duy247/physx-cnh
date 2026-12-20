@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { gzipSync } from 'node:zlib';
 
 test('planetary scenes animate instead of freezing', async ({ page }) => {
   await page.goto('/physics');
@@ -337,7 +338,7 @@ test('library HTML, index cache and search responsiveness', async ({ page }, tes
   expect(timings[2].count).toEqual(timings[3].count);
   expect(Number(timings[4].count)).toBeGreaterThan(0);
   console.log('Library benchmark', testInfo.project.name, JSON.stringify({
-    htmlBytes:html.length, indexBytes:(await index.body()).length, timings
+    htmlBytes:html.length, indexBytes:(await index.body()).length, gzipIndexBytes:gzipSync(await index.body()).length, timings
   }));
 });
 
@@ -375,4 +376,16 @@ test('reader saves the page locally and reopens it from the shelf', async ({ pag
   await expect(link).toHaveText('fixture · Trang 2');
   await link.click();
   await expect(page.locator('#pageNumber')).toHaveValue('2');
+});
+
+test('secondary pages fit the viewport and broken links offer recovery', async ({ page }) => {
+  for (const path of ['/about', '/donate', '/donators', '/legal', '/math', '/not-a-physx-page']) {
+    const response = await page.goto(path);
+    expect(response.status()).toBe(path === '/not-a-physx-page' ? 404 : 200);
+    await expect(page.locator('main h1')).toBeVisible();
+    expect(await page.locator('main h1, main a, main button').evaluateAll(nodes => nodes.every(el => { const box = el.getBoundingClientRect(); return box.left >= -1 && box.right <= innerWidth + 1; })), path).toBe(true);
+  }
+  await page.getByRole('searchbox').fill('Irodov');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page).toHaveURL(/library\?q=Irodov/);
 });

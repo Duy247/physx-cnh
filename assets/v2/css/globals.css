@@ -166,3 +166,9 @@ body.hub-site,body.physics-site {
 .studyOutline a { color:var(--blue); text-decoration:underline; }
 .studyOutline ul,.studyOutline ol { padding-left:22px; }
 .studyOutline img { max-width:100%; }
+.recovery { display:flex; width:min(540px,100%); margin:24px 0; border:1px solid var(--rule); border-radius:9px; background:var(--ivory); }
+.page-shell:has(.recovery) .button { margin:0 8px 12px 0; }
+@media(max-width:940px) {
+  .site-header .site-brand-context { display:none; }
+  .site-header .desktop-nav { gap:16px; }
+}

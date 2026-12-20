@@ -38,6 +38,9 @@ if (($pageCss ?? '') === 'physics') {
   <meta property="og:image" content="https://physx-cnh.com/assets/v2/images/physx-cnh-og.png">
   <link rel="icon" href="/image/favicon.ico">
   <link rel="preload" href="/assets/v2/fonts/be-vietnam-pro-300-latin.woff2" as="font" type="font/woff2" crossorigin>
+<?php if (($pageCss ?? '') === 'library'): ?>
+  <link rel="preload" href="<?= e($currentPath) ?>?index=1" as="fetch" crossorigin="anonymous">
+<?php endif; ?>
 <?php foreach (array_unique($cssFiles) as $css): ?>
   <link rel="stylesheet" href="<?= e($asset('/assets/v2/css/' . $css . '.css')) ?>">
 <?php endforeach; ?>
