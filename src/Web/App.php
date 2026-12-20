@@ -34,17 +34,26 @@ final class App
         }
         if ($path === '/physics') {
             $supportedKinds = ['book', 'paper', 'material', 'magazine'];
+            $counts = array_fill_keys($supportedKinds, 0);
+            $iphoYears = [];
             $latest = [];
             foreach ($this->catalog->documents() as $document) {
                 if (!in_array($document['kind'] ?? '', $supportedKinds, true)) continue;
+                ++$counts[$document['kind']];
+                if (($document['competition'] ?? '') === 'ipho' && $document['kind'] === 'paper' && is_int($document['year'] ?? null)) {
+                    $iphoYears[$document['year']] = true;
+                }
                 $date = $document['addedAt'] ?? '';
                 if (count($latest) === 4 && $date <= ($latest[3]['addedAt'] ?? '')) continue;
                 $latest[] = $document;
                 usort($latest, static fn ($a, $b) => strcmp($b['addedAt'] ?? '', $a['addedAt'] ?? ''));
                 if (count($latest) > 4) array_pop($latest);
             }
+            krsort($iphoYears, SORT_NUMERIC);
             $this->page('physics', 'Vật lý — Thư viện chuyên', 'physics', true, [
                 'inbound' => $latest,
+                'counts' => $counts,
+                'years' => array_slice(array_keys($iphoYears), 0, 6),
             ]);
         }
         if ($path === '/about') {

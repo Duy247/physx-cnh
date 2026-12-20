@@ -18,6 +18,7 @@ if (!empty($pageCss)) {
 }
 if (in_array($pageCss ?? '', ['hub', 'physics'], true)) {
     $cssFiles[] = 'cinematic';
+    $cssFiles[] = 'observatory';
 }
 if (($pageCss ?? '') === 'physics') {
     $cssFiles[] = 'relay';
