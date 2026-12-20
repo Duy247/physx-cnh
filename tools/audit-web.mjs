@@ -20,6 +20,13 @@ try {
       if (name === 'guide' && profile === 'desktop') await page.locator('[data-diagram] canvas').first().waitFor();
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      if (name === 'hub' || name === 'physics') {
+        const width = page.viewportSize().width;
+        await page.waitForFunction(limit => [...document.querySelectorAll('[data-hub-planet] span,[data-satellite] span')].every(el => {
+          const box = el.getBoundingClientRect();
+          return box.left >= 0 && box.right <= limit;
+        }), width);
+      }
       await page.screenshot({ path: 'web-audit/' + profile + '-' + name + '.png' });
     }
     await page.close();

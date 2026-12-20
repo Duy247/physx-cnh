@@ -174,3 +174,8 @@ body.hub-site,body.physics-site {
 }
 .hub-site .site-header :is(.icon-link, .mobile-menu summary) { border:1px solid var(--rule); border-radius:50%; }
 .immersive-landing .physics-main .heroActions a:last-child { background:var(--ivory); color:var(--ocean); }
+/* Clip the wide activity reel without turning the sticky field into a scroller. */
+html:has(.hub-main), .hub-site .site-frame:has(.hub-main), .hub-site .hub-main {
+  overflow-x:clip;
+}
+.hub-main .world { width:100vw; max-width:100%; }

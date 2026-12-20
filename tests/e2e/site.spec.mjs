@@ -425,7 +425,7 @@ test('planet and satellite labels fit inside the stage', async ({page}) => {
     await expect(labels).toHaveCount(4);
     await expect.poll(() => labels.evaluateAll(nodes => nodes.every(el => {
       const rect = el.getBoundingClientRect();
-      return rect.left >= 0 && rect.right <= innerWidth;
+      return rect.left >= 0 && rect.right <= Math.min(document.documentElement.clientWidth, visualViewport.width);
     }))).toBe(true);
   }
 });

@@ -157,7 +157,7 @@ if (host && lite) {
           const label=hubLabelMap.get(index); if (!label) return;
           planet.getWorldPosition(projected).project(camera);
           sun.getWorldPosition(sunProjected).project(camera);
-          const width=host.clientWidth,height=host.clientHeight;
+          const width=Math.min(host.clientWidth,document.documentElement.clientWidth),height=host.clientHeight;
           const naturalX=(projected.x*.5+.5)*width,naturalY=(-projected.y*.5+.5)*height;
           const sunX=(sunProjected.x*.5+.5)*width,sunY=(-sunProjected.y*.5+.5)*height;
           const dx=naturalX-sunX,dy=naturalY-sunY,length=Math.hypot(dx,dy)||1;
@@ -170,7 +170,8 @@ if (host && lite) {
           const textSupport=halfWidth*Math.abs(tx)+halfHeight*Math.abs(ty);
           const baseDistance=objectSupport+textSupport+2;
           const distance=baseDistance*.5;
-          const labelX=inside(naturalX+tx*distance,width,halfWidth);
+          const safeWidth = Math.min(width, window.visualViewport?.width || width);
+          const labelX=inside(naturalX+tx*distance,safeWidth,halfWidth);
           const labelY=inside(naturalY+ty*distance,height,halfHeight);
           label.dataset.constrained=String(labelX!==naturalX+tx*distance || labelY!==naturalY+ty*distance);
           setLeader(label,labelX-naturalX,labelY-naturalY);
@@ -282,7 +283,7 @@ if (host && lite) {
           const label=labels[index]; if (!label) return;
           satellite.getWorldPosition(projected).project(camera);
           planet.getWorldPosition(planetProjected).project(camera);
-          const width=host.clientWidth,height=host.clientHeight;
+          const width=Math.min(host.clientWidth,document.documentElement.clientWidth),height=host.clientHeight;
           const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height;
           const centerX=(planetProjected.x*.5+.5)*width,centerY=(-planetProjected.y*.5+.5)*height;
           const dx=x-centerX,dy=y-centerY,length=Math.hypot(dx,dy)||1;
