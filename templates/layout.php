@@ -39,7 +39,7 @@ if (($pageCss ?? '') === 'physics') {
   <link rel="icon" href="/image/favicon.ico">
   <link rel="preload" href="/assets/v2/fonts/be-vietnam-pro-300-latin.woff2" as="font" type="font/woff2" crossorigin>
 <?php if (($pageCss ?? '') === 'library'): ?>
-  <link rel="preload" href="<?= e($currentPath) ?>?index=1" as="fetch" fetchpriority="low" crossorigin="anonymous">
+  <link rel="preload" href="<?= e($currentPath) ?>?index=1" as="fetch" crossorigin="anonymous">
 <?php endif; ?>
 <?php foreach (array_unique($cssFiles) as $css): ?>
   <link rel="stylesheet" href="<?= e($asset('/assets/v2/css/' . $css . '.css')) ?>">
@@ -87,6 +87,6 @@ if (($pageCss ?? '') === 'physics') {
 <script src="<?= e($asset('/assets/v2/js/app.js')) ?>" defer></script>
 <?php if (in_array($pageCss ?? '', ['hub', 'physics'], true)): ?><script type="module" src="<?= e($asset('/assets/v2/js/planetary.js')) ?>"></script><?php endif; ?>
 <?php if (($pageCss ?? '') === 'library'): ?><script src="<?= e($asset('/assets/v2/js/library.js')) ?>" defer></script><?php endif; ?>
-<?php if (($pageCss ?? '') === 'graph'): ?><script src="<?= e($asset('/assets/v2/js/graphs.js')) ?>" defer></script><?php endif; ?>
+<?php if (($pageCss ?? '') === 'graph'): ?><script src="/assets/v2/vendor/go.js?v=4.0.3" defer></script><script src="<?= e($asset('/assets/v2/js/graphs.js')) ?>" defer></script><?php endif; ?>
 </body>
 </html>

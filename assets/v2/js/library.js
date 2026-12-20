@@ -2,17 +2,11 @@
   const root = document.querySelector('[data-library]');
   if (!root) return;
   const loading = root.querySelector('[data-loading]');
-  const yieldForInput = () => window.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
-  const controls = root.querySelectorAll('select, [data-view], [data-open]');
-  for (const control of controls) control.disabled = true;
   let documents;
   try {
     const response = await fetch(location.pathname + '?index=1');
     if (!response.ok) throw Error(response.status);
-    const raw = await response.text();
-    await yieldForInput();
-    documents = JSON.parse(raw);
-    await yieldForInput();
+    documents = await response.json();
     if (!Array.isArray(documents)) throw Error('Invalid index');
   } catch {
     loading.innerHTML = 'Không tải được bộ tìm kiếm. <button type="button">Thử lại</button>';
@@ -20,7 +14,6 @@
     return;
   }
   loading.hidden = true;
-  for (const control of controls) control.disabled = false;
   const input = root.querySelector('[data-search]');
   const kindSelect = root.querySelector('[data-kind]');
   const languageSelect = root.querySelector('[data-language]');
@@ -44,43 +37,21 @@
   // Preserve text entered while the network request was in flight.
   if (input.value === input.defaultValue) input.value = params.get('q') || input.value;
   if (navigator.platform.includes('Mac')) root.querySelector('kbd').textContent = '⌘ K';
-  function restore(select, key) {
-    const value = params.get(key);
-    if (value && [...select.options].some(option => option.value === value)) select.value = value;
-    else select.selectedIndex = 0;
-  }
-  restore(kindSelect, 'kind');
-  restore(languageSelect, 'language');
-  restore(sortSelect, 'sort');
+  if (kindSelect && params.get('kind') && [...kindSelect.options].some((option) => option.value === params.get('kind'))) kindSelect.value = params.get('kind');
+  if (languageSelect && params.get('language')) languageSelect.value = params.get('language');
+  if (sortSelect && params.get('sort')) sortSelect.value = params.get('sort');
 
-  const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd');
+  const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi').replace(/đ/g, 'd');
   const escape = (value) => String(value || '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]));
-  const yearLabel = year => year === 'Collection' ? 'Tuyển tập' : year;
-  const addedDate = value => value.split('-').reverse().join('/');
-  let filtersReady = false;
-  function paperOptions() {
-    if (filtersReady) return;
-    const years = new Set();
-    const competitions = new Map();
-    for (const d of documents) {
-      if (d.kind !== 'paper' || !d.competition || !d.year) continue;
-      years.add(String(d.year));
-      competitions.set(d.competition, d.competitionLabel || d.competition);
-    }
-    const byName = new Intl.Collator('vi');
-    competitionSelect.append(...[...competitions]
-      .sort((a,b) => byName.compare(a[1], b[1]))
-      .map(([id, label]) => new Option(label, id)));
-    yearSelect.append(...[...years]
-      .sort((a,b) => (b === 'Collection') - (a === 'Collection') || Number(b) - Number(a))
-      .map(year => new Option(yearLabel(year), year)));
-    filtersReady = true;
-  }
-  if (kindSelect.value === 'paper') {
-    paperOptions();
-    restore(competitionSelect, 'competition');
-    restore(yearSelect, 'year');
-  }
+  const paperDocuments = documents.filter((document) => document.kind === 'paper' && document.competition && document.year);
+  const addOptions = (select, values) => values.forEach(([value, text]) => select?.insertAdjacentHTML('beforeend', `<option value="${escape(value)}">${escape(text)}</option>`));
+  addOptions(competitionSelect, [...new Map(paperDocuments.map((document) => [document.competition, document.competitionLabel || document.competition])).entries()].sort((left, right) => left[1].localeCompare(right[1], 'vi')));
+  const yearLabel = (year) => year === 'Collection' ? 'Tuyển tập' : year;
+  addOptions(yearSelect, [...new Set(paperDocuments.map((document) => String(document.year)))].sort((left, right) => (right === 'Collection') - (left === 'Collection') || Number(right) - Number(left)).map((year) => [year, yearLabel(year)]));
+  if (competitionSelect && params.get('competition')) competitionSelect.value = params.get('competition');
+  if (yearSelect && params.get('year')) yearSelect.value = params.get('year');
+  const dates = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+  const addedDate = (value) => value ? dates.format(new Date(`${value}T00:00:00Z`)) : '';
   const fileIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
   const arrow = '<svg class="arrow" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M7 17 17 7M7 7h10v10"/></svg>';
 
@@ -94,31 +65,25 @@
   });
   const syncUrl = ({ q, kind, language, competition, year, sort }) => {
     const url = new URL(location.href);
-    [['q', q], ['kind', kind === 'all' ? '' : kind], ['language', language === 'all' ? '' : language], ['competition', competition === 'all' ? '' : competition], ['year', year === 'all' ? '' : year], ['sort', sort === 'catalog' ? '' : sort]].forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+    [['q', q], ['kind', kind === 'all' ? '' : kind], ['language', language === 'all' ? '' : language], ['competition', competition === 'all' ? '' : competition], ['year', year === 'all' ? '' : year], ['sort', sort === 'title' ? '' : sort]].forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
     if (kind !== root.dataset.initialKind || kind === 'all') url.searchParams.delete('orbit');
     history.replaceState({ visible }, '', url);
   };
-  const orders = new Map([['catalog', documents]]);
+  const orders = new Map();
   const searchKey = d => d.searchText ??= normalize([d.title, ...(d.authors || []), d.description, d.competitionLabel, d.competition, d.year].join(' '));
-  // Normalize in short batches during spare time. A query can fill any remaining keys.
   if ('requestIdleCallback' in window) {
     let next = 0;
     const warm = deadline => {
-      const end = Math.min(next + 48, documents.length);
-      while (next < end && deadline.timeRemaining() > 4) searchKey(documents[next++]);
+      while (next < documents.length && deadline.timeRemaining() > 2) searchKey(documents[next++]);
       if (next < documents.length) requestIdleCallback(warm);
     };
     requestIdleCallback(warm);
   }
-  let sorter;
-  function compare(a,b) {
-    sorter ??= new Intl.Collator('vi', { numeric:true });
-    return sorter.compare(a,b);
-  }
+  const collator = new Intl.Collator('vi', { numeric: true });
   function ordered(sort) {
     if (!orders.has(sort)) {
       const key = d => sort === 'author' ? d.authors?.[0] || d.title : d.title;
-      orders.set(sort, [...documents].sort((a,b) => compare(key(a), key(b))));
+      orders.set(sort, [...documents].sort((a,b) => collator.compare(key(a), key(b))));
     }
     return orders.get(sort);
   }
@@ -129,26 +94,18 @@
   }
   const pairs = new Map();
   const pairKey = d => JSON.stringify([d.competition, d.year, d.paperType, d.problemNumber, d.scope, d.language]);
-  let paired = false;
-  function companionGroup(doc) {
-    if (!paired) {
-      for (const d of documents) {
-        if (d.kind !== 'paper' || !d.competition || !d.year || !d.paperType ||
-            d.problemNumber == null || !['problem','solution'].includes(d.role)) continue;
-        const key = pairKey(d);
-        if (!pairs.has(key)) pairs.set(key, []);
-        pairs.get(key).push(d);
-      }
-      paired = true;
-    }
-    return pairs.get(pairKey(doc));
+  for (const d of paperDocuments) {
+    if (!d.paperType || d.problemNumber == null || !['problem','solution'].includes(d.role)) continue;
+    const key = pairKey(d);
+    if (!pairs.has(key)) pairs.set(key, []);
+    pairs.get(key).push(d);
   }
   const card = (document) => {
     const visual = document.cover
       ? `<span class="cardVisual hasCover"><img src="${escape(document.cover)}" alt="" loading="lazy" decoding="async" width="82" height="112"></span>`
       : `<span class="cardVisual">${fileIcon}</span>`;
     const authors = (document.authors || []).join(', ');
-    const pair = document.kind === 'paper' ? companionGroup(document) : null;
+    const pair = document.kind === 'paper' ? pairs.get(pairKey(document)) : null;
     const partner = pair?.length === 2 && pair[0].role !== pair[1].role
       ? pair.find(d => d.slug !== document.slug) : null;
     const linked = partner ? `<a class="companion" href="/document/${encodeURIComponent(partner.slug)}">${partner.role === 'solution' ? 'Mở lời giải' : 'Mở đề bài'} ↗</a>` : '';
@@ -177,38 +134,33 @@
     drawn += page.length;
     more.hidden = drawn >= results.length;
   };
-  const render = (initial = false) => {
+  const render = () => {
     const current = state();
     syncUrl(current);
     const tokens = normalize(current.q).split(/\s+/).filter(Boolean);
-    const unfiltered = !tokens.length && current.kind === 'all' && current.language === 'all';
-    results = unfiltered ? ordered(current.sort) : ordered(current.sort).filter(d =>
+    results = ordered(current.sort).filter(d =>
       (current.kind === 'all' || d.kind === current.kind) &&
       (current.language === 'all' || d.language === current.language) &&
       (current.competition === 'all' || d.competition === current.competition) &&
       (current.year === 'all' || String(d.year) === current.year) && matches(d, tokens));
-    if (current.kind === 'paper' && current.sort === 'catalog') {
-      results.sort((a,b) => compare(a.competitionLabel || '', b.competitionLabel || '') ||
-        compare(String(b.year || ''), String(a.year || '')) ||
-        compare(a.paperType || '', b.paperType || '') ||
-        compare(String(a.problemNumber ?? ''), String(b.problemNumber ?? '')) ||
-        compare(a.role || '', b.role || ''));
+    if (current.kind === 'paper' && current.sort === 'title') {
+      results.sort((a,b) => collator.compare(a.competitionLabel || '', b.competitionLabel || '') ||
+        collator.compare(String(b.year || ''), String(a.year || '')) ||
+        collator.compare(a.paperType || '', b.paperType || '') ||
+        collator.compare(String(a.problemNumber ?? ''), String(b.problemNumber ?? '')) ||
+        collator.compare(a.role || '', b.role || ''));
     }
     groups.clear();
-    const previews = initial ? [...grid.querySelectorAll('.preview')] : [];
-    const reuse = previews.length && current.kind !== 'paper' && !current.q &&
-      previews.every((el, i) => el.dataset.slug === results[i]?.slug);
-    if (!reuse) grid.replaceChildren();
-    drawn = reuse ? previews.length : 0;
+    grid.replaceChildren();
+    drawn = 0;
     draw();
-    if (!initial || current.kind !== root.dataset.initialKind) heading.textContent = heading.dataset.collection ||
+    heading.textContent = heading.dataset.collection ||
       ({ all: 'Thư viện Vật lý', paper: 'Đề thi & đáp án' })[current.kind] || labels[current.kind];
     root.querySelector('[data-active]').textContent =
       [kindSelect, competitionSelect, yearSelect, languageSelect]
         .filter(select => select.value !== 'all' && (current.kind === 'paper' || ![competitionSelect, yearSelect].includes(select)))
         .map(select => select.selectedOptions[0]?.textContent).join(' · ');
     count.textContent = String(results.length);
-    root.querySelector('[data-close]').textContent = 'Xem kết quả (' + results.length + ')';
 
     more.hidden = results.length <= visible;
     empty.hidden = results.length !== 0;
@@ -227,14 +179,7 @@
     timer = setTimeout(update, 140);
   });
   input.addEventListener('keydown', e => { if (e.key === 'Enter') update(); });
-  kindSelect.addEventListener('change', () => {
-    if (kindSelect.value === 'paper') paperOptions();
-    else {
-      competitionSelect.value = 'all';
-      yearSelect.value = 'all';
-    }
-    update();
-  });
+  kindSelect?.addEventListener('change', update);
   languageSelect?.addEventListener('change', update);
   competitionSelect?.addEventListener('change', update);
   yearSelect?.addEventListener('change', update);
@@ -246,18 +191,13 @@
     languageSelect.value = 'all';
     if (competitionSelect) competitionSelect.value = 'all';
     if (yearSelect) yearSelect.value = 'all';
-    sortSelect.value = 'catalog';
-    update();
-  };
-  root.querySelector('[data-filter-clear]').onclick = () => {
-    kindSelect.value = languageSelect.value = competitionSelect.value = yearSelect.value = 'all';
-    sortSelect.value = 'catalog';
+    sortSelect.value = 'title';
     update();
   };
   clear.addEventListener('click', resetAll);
   reset.addEventListener('click', resetAll);
   document.addEventListener('keydown', (event) => {
-    if (!dialog.open && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); input.focus(); }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); input.focus(); }
   });
   const view = root.querySelector('[data-view]');
   function layout(list) {
@@ -285,5 +225,5 @@
   root.querySelector('[data-close]').onclick = () => dialog.close();
   matchMedia('(max-width: 760px)').onchange = () => dialog.close();
   root.dataset.ready = 'true';
-  render(true);
+  render();
 })();

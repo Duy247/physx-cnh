@@ -7,20 +7,13 @@ if (!isset($catalogService, $version, $documents)) {
 }
 
 // Revalidate independently of the HTML and all filter/query parameters.
-header('Vary: Accept-Encoding');
-$etag = 'W/"' . hash('sha256', 'index-v2|' . $version . '|' . $collectionId) . '"';
+$etag = '"' . hash('sha256', 'index-v2|' . $version . '|' . $collectionId) . '"';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: public, max-age=0, must-revalidate');
 header('ETag: ' . $etag);
 if (($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) {
     http_response_code(304);
     exit;
-}
-// Some hosts compress JSON already. Leave negotiated responses to zlib there.
-if (function_exists('ob_gzhandler') && !ini_get('zlib.output_compression')
-    && !in_array('ob_gzhandler', ob_list_handlers(), true)
-    && preg_match('/(?:^|,)\s*gzip\s*(?:,|$)/i', $_SERVER['HTTP_ACCEPT_ENCODING'] ?? '')) {
-    ob_start('ob_gzhandler');
 }
 if (function_exists("apcu_fetch")) {
     $cached = apcu_fetch($etag);

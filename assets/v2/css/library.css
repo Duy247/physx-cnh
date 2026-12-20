@@ -37,8 +37,7 @@
 .grid.list,.list .paperGroup { grid-template-columns:1fr; gap:0; }
 .list .card { grid-template-columns:44px minmax(0,1fr); background:transparent; border:0; border-bottom:1px solid var(--rule); padding:14px 0; border-radius:0; }
 .list .description,.list .author { display:none; }
-[data-loading]:not(:has(button)) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.card { content-visibility:auto; contain-intrinsic-size:auto 168px; }
+.explorer .preview { display:block; min-height:158px; }
 .more { display:block; margin:24px auto; }
 .empty,[data-loading] { padding:20px 0; line-height:1.8; }
 @media(max-width:1060px) { .grid,.paperGroup { grid-template-columns:1fr; } }
@@ -56,13 +55,4 @@
   .card { grid-template-columns:54px minmax(0,1fr); padding:14px; gap:12px; }
   .card h2 { font-size:1rem; }
   .meta { font-size:.69rem; }
-}
-.explorer button:disabled { opacity:.6; cursor:progress; }
-[data-filter-clear] { display:none; }
-.filterSheet [data-filter-clear] { display:block; margin-top:16px; width:100%; }
-.filterSheet [data-close] { margin-top:8px; }
-@media(max-width:760px) {
-  .archive { scroll-padding-top:120px; }
-  .archive a { scroll-margin-top:130px; }
-  body:has(.filterSheet[open]) { overflow:hidden; }
 }
