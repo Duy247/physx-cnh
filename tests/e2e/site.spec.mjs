@@ -327,3 +327,10 @@ test('library HTML, index cache and search responsiveness', async ({ page }, tes
     htmlBytes:html.length, indexBytes:(await index.body()).length, gzipIndexBytes:gzipSync(await index.body()).length, timings
   }));
 });
+
+test('both original guide pages render interactive diagrams', async ({ page }) => {
+  for (const route of ['/guides/roadmap', '/guides/research']) {
+    await page.goto(route);
+    await expect(page.locator('[data-diagram] canvas').first()).toBeVisible();
+  }
+});
