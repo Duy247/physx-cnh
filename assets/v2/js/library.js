@@ -1,9 +1,27 @@
-(() => {
+(async () => {
   const root = document.querySelector('[data-library]');
-  const dataNode = document.getElementById('library-data');
-  if (!root || !dataNode) return;
-
-  const documents = JSON.parse(dataNode.textContent || '[]');
+  if (!root) return;
+  const loading = root.querySelector('[data-loading]');
+  const yieldForInput = () => window.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
+  const controls = root.querySelectorAll('select');
+  for (const control of controls) control.disabled = true;
+  let documents;
+  try {
+    const response = await fetch(location.pathname + '?index=1');
+    if (!response.ok) throw Error(response.status);
+    const raw = await response.text();
+    await yieldForInput();
+    documents = JSON.parse(raw);
+    await yieldForInput();
+    if (!Array.isArray(documents)) throw Error('Invalid index');
+  } catch {
+    loading.hidden = false;
+    loading.innerHTML = 'Không tải được bộ tìm kiếm. <button type="button">Thử lại</button>';
+    loading.querySelector('button').onclick = () => location.reload();
+    return;
+  }
+  loading.hidden = true;
+  for (const control of controls) control.disabled = false;
   const input = root.querySelector('[data-search]');
   const kindSelect = root.querySelector('[data-kind]');
   const languageSelect = root.querySelector('[data-language]');
@@ -21,24 +39,48 @@
   const lockedKind = root.dataset.orbit === '1' ? root.dataset.initialKind : '';
   const labels = { book: 'Sách', material: 'Chuyên đề', paper: 'Đề thi', magazine: 'Tạp chí' };
   const roleLabels = { problem: 'Đề', solution: 'Đáp án' };
-  let visible = 30;
+  let visible = Math.min(documents.length + 30, history.state?.visible || 30);
 
   const params = new URLSearchParams(location.search);
-  input.value = params.get('q') || input.value || '';
-  if (kindSelect && params.get('kind') && [...kindSelect.options].some((option) => option.value === params.get('kind'))) kindSelect.value = params.get('kind');
-  if (languageSelect && params.get('language')) languageSelect.value = params.get('language');
-  if (sortSelect && params.get('sort')) sortSelect.value = params.get('sort');
+  // Preserve text entered while the network request was in flight.
+  if (input.value === input.defaultValue) input.value = params.get('q') || input.value;
+  function restore(select, key) {
+    const value = params.get(key);
+    if (value && [...select.options].some(option => option.value === value)) select.value = value;
+    else select.selectedIndex = 0;
+  }
+  if (kindSelect) restore(kindSelect, 'kind');
+  restore(languageSelect, 'language');
+  restore(sortSelect, 'sort');
 
-  const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi');
+  const normalize = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd');
   const escape = (value) => String(value || '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]));
-  const paperDocuments = documents.filter((document) => document.kind === 'paper' && document.competition && document.year);
-  const addOptions = (select, values) => values.forEach(([value, text]) => select?.insertAdjacentHTML('beforeend', `<option value="${escape(value)}">${escape(text)}</option>`));
-  addOptions(competitionSelect, [...new Map(paperDocuments.map((document) => [document.competition, document.competitionLabel || document.competition])).entries()].sort((left, right) => left[1].localeCompare(right[1], 'vi')));
-  const yearLabel = (year) => year === 'Collection' ? 'Tuyển tập' : year;
-  addOptions(yearSelect, [...new Set(paperDocuments.map((document) => String(document.year)))].sort((left, right) => (right === 'Collection') - (left === 'Collection') || Number(right) - Number(left)).map((year) => [year, yearLabel(year)]));
-  if (competitionSelect && params.get('competition')) competitionSelect.value = params.get('competition');
-  if (yearSelect && params.get('year')) yearSelect.value = params.get('year');
-  const addedDate = (value) => value ? new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`)) : '';
+  const yearLabel = year => year === 'Collection' ? 'Tuyển tập' : year;
+  const addedDate = value => value.split('-').reverse().join('/');
+  let filtersReady = false;
+  function paperOptions() {
+    if (filtersReady) return;
+    const years = new Set();
+    const competitions = new Map();
+    for (const d of documents) {
+      if (d.kind !== 'paper' || !d.competition || !d.year) continue;
+      years.add(String(d.year));
+      competitions.set(d.competition, d.competitionLabel || d.competition);
+    }
+    const byName = new Intl.Collator('vi');
+    competitionSelect.append(...[...competitions]
+      .sort((a,b) => byName.compare(a[1], b[1]))
+      .map(([id, label]) => new Option(label, id)));
+    yearSelect.append(...[...years]
+      .sort((a,b) => (b === 'Collection') - (a === 'Collection') || Number(b) - Number(a))
+      .map(year => new Option(yearLabel(year), year)));
+    filtersReady = true;
+  }
+  if ((lockedKind || kindSelect?.value) === 'paper') {
+    paperOptions();
+    restore(competitionSelect, 'competition');
+    restore(yearSelect, 'year');
+  }
   const fileIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
   const arrow = '<svg class="arrow" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M7 17 17 7M7 7h10v10"/></svg>';
 
@@ -54,13 +96,37 @@
     const url = new URL(location.href);
     [['q', q], ['kind', kind === 'all' ? '' : kind], ['language', language === 'all' ? '' : language], ['competition', competition === 'all' ? '' : competition], ['year', year === 'all' ? '' : year], ['sort', sort === 'title' ? '' : sort]].forEach(([key, value]) => value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
     if (!lockedKind) url.searchParams.delete('orbit');
-    history.replaceState(null, '', url);
+    history.replaceState({ visible }, '', url);
   };
-  const matches = (document, query) => {
-    if (!query) return true;
-    const text = normalize([document.title, ...(document.authors || []), document.description, document.competitionLabel, document.year].join(' '));
-    return normalize(query).split(/\s+/).every((token) => text.includes(token));
-  };
+  const orders = new Map();
+  const searchKey = d => d.searchText ??= normalize([d.title, ...(d.authors || []), d.description, d.competitionLabel, d.competition, d.year].join(' '));
+  // Normalize in short batches during spare time. A query can fill any remaining keys.
+  if ('requestIdleCallback' in window) {
+    let next = 0;
+    const warm = deadline => {
+      const end = Math.min(next + 48, documents.length);
+      while (next < end && deadline.timeRemaining() > 4) searchKey(documents[next++]);
+      if (next < documents.length) requestIdleCallback(warm);
+    };
+    requestIdleCallback(warm);
+  }
+  let sorter;
+  function compare(a,b) {
+    sorter ??= new Intl.Collator('vi');
+    return sorter.compare(a,b);
+  }
+  function ordered(sort) {
+    if (!orders.has(sort)) {
+      const key = d => sort === 'author' ? d.authors?.[0] || d.title : d.title;
+      orders.set(sort, [...documents].sort((a,b) => compare(key(a), key(b))));
+    }
+    return orders.get(sort);
+  }
+  function matches(d, tokens) {
+    if (!tokens.length) return true;
+    const value = searchKey(d);
+    return tokens.every(token => value.includes(token));
+  }
   const card = (document) => {
     const visual = document.cover
       ? `<span class="cardVisual hasCover"><img src="${escape(document.cover)}" alt="" loading="lazy" decoding="async" width="82" height="112"></span>`
@@ -70,17 +136,44 @@
     const facts = [paperType, roleLabels[document.role] || document.role || '', String(document.language).toUpperCase(), document.pages ? `${document.pages} trang` : '', document.addedAt ? `thêm ${addedDate(document.addedAt)}` : ''].filter(Boolean).join(' · ');
     return `<article class="card">${visual}<div><p class="meta"><span>${escape(labels[document.kind] || 'Tài liệu')}</span> ${escape(facts)}</p><h2><a href="/document/${encodeURIComponent(document.slug)}">${escape(document.title)}</a></h2>${authors ? `<p class="author">${escape(authors)}</p>` : ''}${document.description ? `<p class="description">${escape(document.description)}</p>` : ''}</div>${arrow}</article>`;
   };
-  const render = () => {
+  let results = [];
+  let drawn = 0;
+  const groups = new Map();
+  const draw = () => {
+    const page = results.slice(drawn, visible);
+    if ((lockedKind || kindSelect?.value) === 'paper') {
+      for (const d of page) {
+        const label = [d.competitionLabel || 'Khác', yearLabel(d.year || 'Collection')].join(' · ');
+        if (!groups.has(label)) {
+          const section = document.createElement('section');
+          section.className = 'paperGroup';
+          section.innerHTML = '<h2>' + escape(label) + '</h2>';
+          groups.set(label, section);
+          grid.append(section);
+        }
+        groups.get(label).insertAdjacentHTML('beforeend', card(d));
+      }
+    } else grid.insertAdjacentHTML('beforeend', page.map(card).join(''));
+    drawn += page.length;
+    more.hidden = drawn >= results.length;
+  };
+  const render = (initial = false) => {
     const current = state();
     syncUrl(current);
-    const key = current.sort === 'author' ? (document) => document.authors?.[0] || document.title : (document) => document.title;
-    const results = documents.filter((document) => (current.kind === 'all' || document.kind === current.kind) && (current.language === 'all' || document.language === current.language) && (current.competition === 'all' || document.competition === current.competition) && (current.year === 'all' || String(document.year) === current.year) && matches(document, current.q)).sort((a, b) => key(a).localeCompare(key(b), 'vi'));
-    const page = results.slice(0, visible);
-    if (current.kind === 'paper') {
-      const groups = new Map();
-      page.forEach((document) => { const label = `${document.competitionLabel || 'Khác'} · ${yearLabel(document.year || 'Collection')}`; groups.set(label, [...(groups.get(label) || []), document]); });
-      grid.innerHTML = [...groups].map(([label, groupedDocuments]) => `<section class="paperGroup"><h2>${escape(label)}</h2>${groupedDocuments.map(card).join('')}</section>`).join('');
-    } else grid.innerHTML = page.map(card).join('');
+    const tokens = normalize(current.q).split(/\s+/).filter(Boolean);
+    const unfiltered = !tokens.length && current.kind === 'all' && current.language === 'all';
+    results = unfiltered ? ordered(current.sort) : ordered(current.sort).filter(d =>
+      (current.kind === 'all' || d.kind === current.kind) &&
+      (current.language === 'all' || d.language === current.language) &&
+      (current.competition === 'all' || d.competition === current.competition) &&
+      (current.year === 'all' || String(d.year) === current.year) && matches(d, tokens));
+    groups.clear();
+    const previews = initial ? [...grid.querySelectorAll('.preview')] : [];
+    const reuse = previews.length && current.kind !== 'paper' && !current.q &&
+      previews.every((el, i) => el.dataset.slug === results[i]?.slug && results[i].kind !== 'paper' && results[i].cover);
+    if (!reuse) grid.replaceChildren();
+    drawn = reuse ? previews.length : 0;
+    draw();
     count.textContent = String(results.length);
     if (total) total.textContent = String(results.length);
     more.hidden = results.length <= visible;
@@ -89,14 +182,26 @@
     if (paperFilters) paperFilters.hidden = current.kind !== 'paper';
     clear.hidden = !(current.q || current.language !== 'all' || current.competition !== 'all' || current.year !== 'all' || (!lockedKind && current.kind !== 'all'));
   };
-  const update = () => { visible = 30; render(); };
-  input.addEventListener('input', update);
-  kindSelect?.addEventListener('change', update);
+  let timer;
+  const update = () => {
+    clearTimeout(timer);
+    visible = 30;
+    render();
+  };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(update, 140);
+  });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') update(); });
+  kindSelect?.addEventListener('change', () => {
+    if (kindSelect.value === 'paper') paperOptions();
+    update();
+  });
   languageSelect?.addEventListener('change', update);
   competitionSelect?.addEventListener('change', update);
   yearSelect?.addEventListener('change', update);
   sortSelect?.addEventListener('change', update);
-  more.addEventListener('click', () => { visible += 30; render(); });
+  more.addEventListener('click', () => { visible += 30; draw(); syncUrl(state()); });
   const resetAll = () => {
     input.value = '';
     if (kindSelect) kindSelect.value = lockedKind || 'all';
@@ -111,6 +216,6 @@
   document.addEventListener('keydown', (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); input.focus(); }
   });
-  addEventListener('pageshow', render);
-  render();
+  root.dataset.ready = 'true';
+  render(true);
 })();

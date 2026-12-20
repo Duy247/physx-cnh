@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { test, expect } from '@playwright/test';
 
 test('planetary scenes animate instead of freezing', async ({ page }) => {
@@ -176,7 +177,7 @@ test('orbit link scopes books and removes redundant kind control', async ({ page
   await expect(orbitLink).toHaveAttribute('href', '/library?kind=book&orbit=1');
   await page.goto('/library?kind=book&orbit=1', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sách');
-  const bookCount = await page.locator('#library-data').evaluate((node) => JSON.parse(node.textContent).filter((document) => document.kind === 'book').length);
+  const bookCount = (await (await page.request.get('/library?index=1')).json()).filter(d => d.kind === 'book').length;
   await expect(page.locator('[data-result-count]')).toHaveText(String(bookCount));
   await expect(page.locator('[data-kind]')).toHaveCount(0);
 });
@@ -184,18 +185,18 @@ test('orbit link scopes books and removes redundant kind control', async ({ page
 test('lesson documents are absent and old lesson filters recover to the full library', async ({ page }) => {
   await page.goto('/library?kind=lesson&orbit=1');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Thư viện Vật lý');
-  const documents = await page.locator('#library-data').evaluate((node) => JSON.parse(node.textContent));
+  const documents = await (await page.request.get('/library?index=1')).json();
   await expect(page.locator('[data-result-count]')).toHaveText(String(documents.length));
   await expect(page.locator('[data-kind] option')).toHaveCount(5);
   await expect(page.locator('[data-kind]')).not.toContainText('Bài học');
   await expect(page).not.toHaveURL(/kind=lesson|orbit=1/);
-  const kinds = await page.locator('#library-data').evaluate((node) => [...new Set(JSON.parse(node.textContent).map((document) => document.kind))]);
+  const kinds = [...new Set(documents.map(d => d.kind))];
   expect(kinds.sort()).toEqual(['book', 'magazine', 'material', 'paper']);
 });
 
 test('paper archive filters by competition and year', async ({ page }) => {
   await page.goto('/library?kind=paper&competition=ipho&year=2024');
-  await expect(page.locator('[data-paper-filters]')).toBeVisible();
+  await expect(page.locator('[data-competition]')).toBeVisible();
   await expect(page.locator('[data-competition]')).toHaveValue('ipho');
   await expect(page.locator('[data-year]')).toHaveValue('2024');
   await expect(page.locator('.paperGroup > h2')).toContainText('IPhO');
@@ -212,7 +213,7 @@ test('library never fetches PDFs to render cards and preserves Back state', asyn
   await expect(firstMeta).toContainText(/\d+ trang/);
   await expect(firstMeta).toContainText(/thêm \d{2}\/\d{2}\/\d{4}/i);
   await expect(firstMeta).not.toContainText(/\b(?:KB|MB|GB)\b/i);
-  const prepared = await page.locator('#library-data').evaluate((node) => JSON.parse(node.textContent));
+  const prepared = await (await page.request.get('/library?index=1')).json();
   expect(prepared.every((document) => document.addedAt && (document.pages || document.cover === null))).toBe(true);
   expect(prepared.every((document) => !Object.hasOwn(document, 'bytes'))).toBe(true);
   const search = page.getByRole('searchbox');
@@ -276,4 +277,53 @@ test('standard PDF.js viewer reaches late pages', async ({ page }, testInfo) => 
   await page.waitForFunction(() => window.PDFViewerApplication?.pdfViewer?.pagesCount === 402);
   await page.evaluate(() => { window.PDFViewerApplication.pdfViewer.currentPageNumber = 400; });
   await expect(page.locator('.page[data-page-number="400"] canvas')).toBeVisible({ timeout: 20_000 });
+});
+
+test('library appends results and preserves the first card', async ({ page }) => {
+  await page.goto('/library');
+  await page.locator('[data-ready]').waitFor();
+  const first = await page.locator('.card').first().elementHandle();
+  await page.locator('[data-more]').click();
+  await expect(page.locator('.card')).toHaveCount(60);
+  expect(await first.evaluate(node => node.isConnected)).toBe(true);
+});
+
+test('a missing index preserves server-rendered links', async ({ page }) => {
+  await page.route('**/library?index=1', route => route.abort());
+  await page.goto('/library');
+  await expect(page.locator('[data-loading] button')).toBeVisible();
+  await expect(page.locator('.preview a')).toHaveCount(12);
+});
+
+test('library HTML, index cache and search responsiveness', async ({ page }, testInfo) => {
+  const response = await page.goto('/library');
+  const html = await response.body();
+  expect(html.length).toBeLessThan(100000);
+  expect(html.toString()).not.toContain('id="library-data"');
+  await page.locator('[data-ready]').waitFor();
+  const index = await page.request.get('/library?index=1');
+  const encoded = await page.request.get('/library?index=1', { headers: { 'Accept-Encoding':'gzip' } });
+  expect(encoded.headers()['content-encoding']).toBe('gzip');
+  expect(await encoded.json()).toEqual(await index.json());
+  const etag = index.headers().etag;
+  expect(etag).toBeTruthy();
+  const cached = await page.request.get('/library?index=1', { headers: { 'If-None-Match': etag } });
+  expect(cached.status()).toBe(304);
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBeTruthy();
+  const timings = await page.evaluate(() => {
+    const field = document.querySelector('[data-search]');
+    const samples = [];
+    for (const q of ['Irodov','IPHO','dien','điện','Irodov']) {
+      field.value = q;
+      const start = performance.now();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter' }));
+      samples.push({ q, ms:Math.round(performance.now()-start), count:document.querySelector('[data-result-count]').textContent });
+    }
+    return samples;
+  });
+  expect(timings[2].count).toEqual(timings[3].count);
+  expect(Number(timings[4].count)).toBeGreaterThan(0);
+  console.log('Library benchmark', testInfo.project.name, JSON.stringify({
+    htmlBytes:html.length, indexBytes:(await index.body()).length, gzipIndexBytes:gzipSync(await index.body()).length, timings
+  }));
 });

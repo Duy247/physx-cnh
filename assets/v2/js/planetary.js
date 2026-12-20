@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.min.js';
+const balanced = matchMedia('(max-width: 900px), (pointer: coarse)').matches;
 document.documentElement.dataset.planetaryLoaded = '1';
 
 const host = document.querySelector('[data-planetary]');
@@ -10,11 +10,12 @@ if (host) {
   const geoLabels = [...host.querySelectorAll('[data-map-label]')];
   let renderer;
   try {
+    const THREE = await import('../vendor/three.module.min.js');
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(variant === 'hub' ? 0xf1eee5 : 0xe8f0ea, 0.055);
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, balanced ? 1.25 : 1.65));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -330,9 +331,11 @@ if (host) {
     document.addEventListener('visibilitychange',()=>{ pageVisible=!document.hidden; });
     host.addEventListener('pointermove',(event)=>{ if(reduced)return; const rect=host.getBoundingClientRect(); pointer.x=((event.clientX-rect.left)/rect.width-.5)*2; pointer.y=((event.clientY-rect.top)/rect.height-.5)*2; },{passive:true});
     const started=performance.now();
+    let lastFrame = -Infinity;
     let lastStamp = -1;
     const render = (now) => {
-      if (pageVisible && inView) {
+      if (pageVisible && inView && now - lastFrame >= (balanced ? 32 : 15)) {
+        lastFrame = now;
         const time=(now-started)/1000*speedFactor; updates.forEach((update)=>update(time));
         const stamp = Math.floor(time * 4);
         if (stamp !== lastStamp) { host.dataset.animationFrame = String(stamp); lastStamp = stamp; }

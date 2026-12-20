@@ -26,7 +26,7 @@
           <?php for ($copy = 0; $copy < 2; $copy++): ?>
             <div class="showcaseSet"<?= $copy ? ' aria-hidden="true"' : '' ?>>
               <?php foreach ($showcaseImages as $index => $source): ?>
-                <figure class="showcaseFrame"><img src="<?= e($source) ?>" alt="<?= $copy ? '' : 'Hoạt động PhysX-CNH – ảnh ' . ($index + 1) ?>" loading="<?= $index < 3 && !$copy ? 'eager' : 'lazy' ?>" decoding="async"></figure>
+                <figure class="showcaseFrame"><img src="<?= e($source) ?>" alt="<?= $copy ? '' : 'Hoạt động PhysX-CNH – ảnh ' . ($index + 1) ?>" loading="lazy" decoding="async"></figure>
               <?php endforeach; ?>
             </div>
           <?php endfor; ?>

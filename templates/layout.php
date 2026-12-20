@@ -8,6 +8,10 @@ if ($immersive ?? false) {
 $navigation = $isHub
     ? [['/physics', 'Vật lý']]
     : [['/physics', 'Tổng quan'], ['/library', 'Thư viện'], ['/guides/roadmap', 'Lộ trình'], ['/guides/research', 'Nghiên cứu']];
+$currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$asset = static function (string $path): string {
+    return $path . '?v=' . (@filemtime(__DIR__ . '/..' . $path) ?: 1);
+};
 $cssFiles = ['globals'];
 if (!empty($pageCss)) {
     $cssFiles[] = (string) $pageCss;
@@ -34,8 +38,11 @@ if (($pageCss ?? '') === 'physics') {
   <meta property="og:image" content="https://physx-cnh.com/assets/v2/images/physx-cnh-og.png">
   <link rel="icon" href="/image/favicon.ico">
   <link rel="preload" href="/assets/v2/fonts/be-vietnam-pro-300-latin.woff2" as="font" type="font/woff2" crossorigin>
+<?php if (($pageCss ?? '') === 'library'): ?>
+  <link rel="preload" href="<?= e($currentPath) ?>?index=1" as="fetch" fetchpriority="low" crossorigin="anonymous">
+<?php endif; ?>
 <?php foreach (array_unique($cssFiles) as $css): ?>
-  <link rel="stylesheet" href="/assets/v2/css/<?= e($css) ?>.css?v=32">
+  <link rel="stylesheet" href="<?= e($asset('/assets/v2/css/' . $css . '.css')) ?>">
 <?php endforeach; ?>
 </head>
 <body class="<?= e(implode(' ', $bodyClasses)) ?>">
@@ -67,9 +74,9 @@ if (($pageCss ?? '') === 'physics') {
     <p class="site-footer__end">PHYSX-CNH · <?= date('Y') ?></p>
   </footer>
 </div>
-<script src="/assets/v2/js/app.js?v=7" defer></script>
-<?php if (in_array($pageCss ?? '', ['hub', 'physics'], true)): ?><script type="module" src="/assets/v2/js/planetary.js?v=23"></script><?php endif; ?>
-<?php if (($pageCss ?? '') === 'library'): ?><script src="/assets/v2/js/library.js?v=9" defer></script><?php endif; ?>
-<?php if (($pageCss ?? '') === 'graph'): ?><script src="/assets/v2/vendor/go.js?v=4.0.3" defer></script><script src="/assets/v2/js/graphs.js?v=4" defer></script><?php endif; ?>
+<script src="<?= e($asset('/assets/v2/js/app.js')) ?>" defer></script>
+<?php if (in_array($pageCss ?? '', ['hub', 'physics'], true)): ?><script type="module" src="<?= e($asset('/assets/v2/js/planetary.js')) ?>"></script><?php endif; ?>
+<?php if (($pageCss ?? '') === 'library'): ?><script src="<?= e($asset('/assets/v2/js/library.js')) ?>" defer></script><?php endif; ?>
+<?php if (($pageCss ?? '') === 'graph'): ?><script src="<?= e($asset('/assets/v2/js/graphs.js')) ?>" defer></script><?php endif; ?>
 </body>
 </html>
