@@ -72,7 +72,7 @@ test('physics label anchor dots remain tied to projected satellites', async ({ p
   });
   expect(Math.max(...nationalLabelLayout.map(({ labelY }) => labelY)) - Math.min(...nationalLabelLayout.map(({ labelY }) => labelY))).toBeLessThan(1.5);
   expect(Math.min(...nationalLabelLayout.map(({ labelY }) => labelY))).toBeGreaterThan(activeCityLayout[0].labelY);
-  const clearanceRatios = await labels.evaluateAll(nodes => nodes.map(node => (
+  const clearanceRatios = await labels.evaluateAll(nodes => nodes.filter(node => node.dataset.constrained !== 'true').map(node => (
     Math.hypot(Number(node.dataset.labelX) - Number(node.dataset.anchorX), Number(node.dataset.labelY) - Number(node.dataset.anchorY))
     / Number(node.dataset.baseDistance)
   )));
@@ -115,7 +115,7 @@ test('hub renders eight planets with Earth as the Physics space', async ({ page 
   await expect(planets.first()).toHaveAttribute('style', /--label-offset-x/);
   await expect(planets.first()).toHaveAttribute('style', /--leader-length/);
   expect(await planets.evaluateAll(links => links.some(link => link.classList.contains('isLeft')))).toBe(false);
-  const planetClearanceRatios = await planets.evaluateAll(nodes => nodes.map(node => (
+  const planetClearanceRatios = await planets.evaluateAll(nodes => nodes.filter(node => node.dataset.constrained !== 'true').map(node => (
     Math.hypot(Number(node.dataset.labelX) - Number(node.dataset.anchorX), Number(node.dataset.labelY) - Number(node.dataset.anchorY))
     / Number(node.dataset.baseDistance)
   )));
@@ -319,6 +319,9 @@ test('library HTML, index cache and search responsiveness', async ({ page }, tes
   expect(html.toString()).not.toContain('id="library-data"');
   await page.locator('[data-ready]').waitFor();
   const index = await page.request.get('/library?index=1');
+  const encoded = await page.request.get('/library?index=1', { headers: { 'Accept-Encoding':'gzip' } });
+  expect(encoded.headers()['content-encoding']).toBe('gzip');
+  expect(await encoded.json()).toEqual(await index.json());
   const etag = index.headers().etag;
   expect(etag).toBeTruthy();
   const cached = await page.request.get('/library?index=1', { headers: { 'If-None-Match': etag } });
@@ -343,12 +346,20 @@ test('library HTML, index cache and search responsiveness', async ({ page }, tes
 });
 
 test('guide outline works independently of canvas', async ({ page }) => {
+  const scripts = [];
+  page.on('request', req => { if (req.url().includes('/vendor/go.js')) scripts.push(req.url()); });
   await page.goto('/guides/roadmap');
-  await page.locator('.outlineToggle').click();
+  if (page.viewportSize().width > 760) {
+    await page.getByRole('button', { name:'Xem danh sách' }).click();
+  } else {
+    await expect(page.locator('.studyOutline')).toBeVisible();
+    expect(scripts).toHaveLength(0);
+  }
   await page.locator('.studyOutline summary').first().click();
   await expect(page.locator('.studyOutline details').first().getByText('Tìm trong thư viện')).toBeVisible();
   await page.locator('.outlineToggle').click();
-  await expect(page.locator('[data-diagram]')).toBeVisible();
+  await expect(page.locator('[data-diagram] canvas').first()).toBeVisible();
+  expect(scripts).toHaveLength(1);
 });
 
 test('reader saves the page locally and reopens it from the shelf', async ({ page }) => {
@@ -388,4 +399,45 @@ test('secondary pages fit the viewport and broken links offer recovery', async (
   await page.getByRole('searchbox').fill('Irodov');
   await page.getByRole('searchbox').press('Enter');
   await expect(page).toHaveURL(/library\?q=Irodov/);
+});
+
+test('stale links recover and clearing filters retains the query on mobile', async ({ page }) => {
+  await page.goto('/library?kind=paper&year=nosuchyear&language=old&competition=old&q=IPhO');
+  await page.locator('[data-ready]').waitFor();
+  await expect(page).not.toHaveURL(/year=|language=|competition=/);
+  await expect(page.locator('[data-result-count]')).not.toHaveText('0');
+  if (page.viewportSize().width <= 760) {
+    await page.locator('[data-open]').click();
+    await page.locator('[data-filter-clear]').click();
+    await expect(page.locator('[data-close]')).toHaveText(/Xem kết quả \(\d+\)/);
+    await page.locator('[data-close]').click();
+    await expect(page.locator('[data-search]')).toHaveValue('IPhO');
+    await expect(page).not.toHaveURL(/kind=/);
+  }
+});
+
+test('planet and satellite labels fit inside the stage', async ({page}) => {
+  for (const path of ['/', '/physics']) {
+    await page.goto(path);
+    await page.locator('[data-animation-frame]').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const labels = page.locator('[data-satellite] span, [data-hub-planet] span');
+    await expect(labels).toHaveCount(4);
+    await expect.poll(() => labels.evaluateAll(nodes => nodes.every(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= Math.min(document.documentElement.clientWidth, visualViewport.width);
+    }))).toBe(true);
+  }
+});
+
+test('library reuses the initial document links when the index arrives', async ({page}) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/library?index=1', async route => { await gate; await route.continue(); });
+  await page.goto('/library', {waitUntil:'domcontentloaded'});
+  const first = await page.locator('.preview a').first().elementHandle();
+  release();
+  await page.locator('[data-ready]').waitFor();
+  expect(await first.evaluate(el => el.isConnected)).toBe(true);
+  await expect(page.locator('.card')).toHaveCount(30);
 });

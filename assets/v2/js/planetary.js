@@ -51,6 +51,7 @@ if (host && lite) {
     const fill = new THREE.DirectionalLight(0x8fcbd0, 3.2); fill.position.set(-5, 4, 6); scene.add(fill);
     const updates = [];
     const projectors = [];
+    const inside = (position, span, half) => Math.max(half + 8, Math.min(span - half - 8, position));
     const setLeader = (label, offsetX, offsetY, endInset=0) => {
       label.style.setProperty('--label-offset-x', `${offsetX}px`);
       label.style.setProperty('--label-offset-y', `${offsetY}px`);
@@ -156,7 +157,7 @@ if (host && lite) {
           const label=hubLabelMap.get(index); if (!label) return;
           planet.getWorldPosition(projected).project(camera);
           sun.getWorldPosition(sunProjected).project(camera);
-          const width=host.clientWidth,height=host.clientHeight;
+          const width=Math.min(host.clientWidth,document.documentElement.clientWidth),height=host.clientHeight;
           const naturalX=(projected.x*.5+.5)*width,naturalY=(-projected.y*.5+.5)*height;
           const sunX=(sunProjected.x*.5+.5)*width,sunY=(-sunProjected.y*.5+.5)*height;
           const dx=naturalX-sunX,dy=naturalY-sunY,length=Math.hypot(dx,dy)||1;
@@ -169,7 +170,10 @@ if (host && lite) {
           const textSupport=halfWidth*Math.abs(tx)+halfHeight*Math.abs(ty);
           const baseDistance=objectSupport+textSupport+2;
           const distance=baseDistance*.5;
-          const labelX=naturalX+tx*distance,labelY=naturalY+ty*distance;
+          const safeWidth = Math.min(width, window.visualViewport?.width || width);
+          const labelX=inside(naturalX+tx*distance,safeWidth,halfWidth);
+          const labelY=inside(naturalY+ty*distance,height,halfHeight);
+          label.dataset.constrained=String(labelX!==naturalX+tx*distance || labelY!==naturalY+ty*distance);
           setLeader(label,labelX-naturalX,labelY-naturalY);
           label.style.transform=`translate3d(${naturalX}px,${naturalY}px,0) translate(-50%,-50%)`;
           label.dataset.anchorX=naturalX.toFixed(2); label.dataset.anchorY=naturalY.toFixed(2);
@@ -279,7 +283,7 @@ if (host && lite) {
           const label=labels[index]; if (!label) return;
           satellite.getWorldPosition(projected).project(camera);
           planet.getWorldPosition(planetProjected).project(camera);
-          const width=host.clientWidth,height=host.clientHeight;
+          const width=Math.min(host.clientWidth,document.documentElement.clientWidth),height=host.clientHeight;
           const x=(projected.x*.5+.5)*width,y=(-projected.y*.5+.5)*height;
           const centerX=(planetProjected.x*.5+.5)*width,centerY=(-planetProjected.y*.5+.5)*height;
           const dx=x-centerX,dy=y-centerY,length=Math.hypot(dx,dy)||1;
@@ -292,7 +296,9 @@ if (host && lite) {
           const textSupport=halfWidth*Math.abs(tx)+halfHeight*Math.abs(ty);
           const baseDistance=objectSupport+textSupport+2;
           const distance=baseDistance*.5;
-          const labelX=x+tx*distance,labelY=y+ty*distance;
+          const labelX=inside(x+tx*distance,width,halfWidth);
+          const labelY=inside(y+ty*distance,height,halfHeight);
+          label.dataset.constrained=String(labelX!==x+tx*distance || labelY!==y+ty*distance);
           setLeader(label,labelX-x,labelY-y);
           label.style.transform=`translate3d(${x}px,${y}px,0) translate(-50%,-50%)`;
           label.dataset.anchorX=x.toFixed(2); label.dataset.anchorY=y.toFixed(2);
@@ -337,11 +343,11 @@ if (host && lite) {
       if (variant === 'hub') {
         // Keep the orbital plane legible: mostly overhead, with just enough
         // perspective to preserve depth without letting planets hide behind the Sun.
-        camera.position.y=portrait?16.2:wide?11.5:13.4;
+        camera.position.y=portrait?Math.max(17.8,8.4/camera.aspect):wide?11.5:13.4;
         camera.position.z=portrait?5.8:wide?4.3:4.9;
       } else {
         camera.position.y=.2;
-        camera.position.z=portrait?10.4:wide?6.9:7.8;
+        camera.position.z=portrait?Math.max(11.8,5.4/camera.aspect):wide?7.6:8.3;
       }
       camera.updateProjectionMatrix();
     };

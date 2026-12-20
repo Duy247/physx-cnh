@@ -84,7 +84,23 @@ jobs:
 
       - name: Enforce contributor change policy
         if: github.event_name == 'pull_request'
-        run: php tools/catalog.php validate --git-tree=HEAD --changed-from="origin/${{ github.base_ref }}"
+        env:
+          BASE: origin/${{ github.base_ref }}
+          OWNER_BRANCH: ${{ github.event.pull_request.user.login == github.repository_owner && github.event.pull_request.head.repo.full_name == github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only owner-authored interface work can use the web lane.
+          # A mixed PR, a fork or any change outside this list stays catalog-only.
+          if [[ "$OWNER_BRANCH" == true ]] && git diff --quiet --no-renames "$BASE"...HEAD -- . \
+              ':(exclude)assets/v2/css/**' ':(exclude)assets/v2/js/**' \
+              ':(exclude)assets/v2/pdfjs/web/viewer.html' ':(exclude)templates/**' \
+              ':(exclude)src/Web/**' ':(exclude)tests/e2e/**' \
+              ':(exclude)tools/audit-web.mjs' ':(exclude).github/workflows/catalog-validation.yml'; then
+            echo "Owner web change. Catalog and PDF checks remain enabled."
+          else
+            php tools/catalog.php validate --git-tree=HEAD --changed-from="$BASE"
+          fi
 
       - name: Validate newly added PDF blobs
         if: github.event_name == 'pull_request'
@@ -143,6 +159,7 @@ jobs:
             templates
             tests/e2e
             tools/dev-router.php
+            tools/audit-web.mjs
             index.php
             package.json
             package-lock.json
@@ -170,3 +187,21 @@ jobs:
         env:
           PHYSX_SKIP_PDF_TEST: '1'
         run: npm run test:e2e
+
+      - name: Measure library and inspect desktop and mobile layouts
+        if: github.event_name != 'pull_request' || (github.event.pull_request.user.login == github.repository_owner && github.event.pull_request.head.repo.full_name == github.repository)
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -S 127.0.0.1:8787 tools/dev-router.php > "$RUNNER_TEMP/physx-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          node tools/audit-web.mjs
+
+      - name: Save screenshots and Lighthouse reports
+        if: always() && hashFiles('web-audit/*') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-audit
+          path: web-audit/
+          retention-days: 7
