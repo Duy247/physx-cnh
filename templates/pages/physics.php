@@ -36,6 +36,11 @@
     <div class="heroActions"><a href="/library">Thư viện <?= icon('arrow',18) ?></a><a href="/guides/roadmap">Lộ trình</a></div>
   </section>
   <section class="observatory">
-    <section class="searchPanel" aria-label="Tìm tài liệu"><form class="searchBox" action="/library"><?= icon('search',22) ?><input name="q" type="search" placeholder="Tìm tài liệu…" aria-label="Tìm tài liệu"><button type="submit" aria-label="Tìm tài liệu"><?= icon('arrow',21) ?></button></form></section>
+    <section class="shelf">
+      <h1>Thư viện Vật lý</h1>
+      <?php foreach ($kindLabels as $key => $label): ?>
+        <a href="/library?kind=<?= e($key) ?>"><?= e($label) ?> ↗</a>
+      <?php endforeach; ?>
+    </section>
   </section>
 </main>

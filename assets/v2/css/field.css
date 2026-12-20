@@ -10,3 +10,8 @@
 .field-space section span { margin-top:25px; padding:8px 13px; border:1px solid #64747075; border-radius:999px; font:600 .65rem/1 var(--font-geist-mono); letter-spacing:.15em; text-transform:uppercase; }
 .field-space section a { margin-top:38px; padding:13px 18px; color:#153f45; background:#fffdf1c9; border:1px solid #647f7c70; border-radius:999px; font-weight:600; backdrop-filter:blur(12px); }
 @media(max-width:760px){.field-space{min-height:calc(100svh - 68px)}.field-planet{width:82vw}.field-space h1{font-size:4.7rem}}
+.field-space nav { display:flex; justify-content:center; gap:12px; flex-wrap:wrap; margin-top:24px; }
+.field-space nav a { margin:0; font-size:.95rem; }
+.field-space nav a:first-child { background:var(--blue); color:white; }
+.field-space h1 { line-height:1.1; letter-spacing:-.04em; }
+@media(max-width:500px) { .field-space h1 { font-size:clamp(2.75rem,14vw,4rem); } }

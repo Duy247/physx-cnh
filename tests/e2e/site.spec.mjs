@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { gzipSync } from 'node:zlib';
 
 test('planetary scenes animate instead of freezing', async ({ page }) => {
   await page.goto('/physics');
@@ -170,32 +171,38 @@ test('field cards orbit a left-side pivot as the page scrolls', async ({ page })
   expect(await cards.first().evaluate((node) => node.style.transform)).not.toBe(firstTransform);
 });
 
-test('orbit link scopes books and removes redundant kind control', async ({ page }) => {
+test('orbit link scopes books and allows changing kind', async ({ page }) => {
   await page.goto('/physics');
   const orbitLink = page.getByRole('link', { name: /Sách chuyên Vật lý/i });
   await expect(orbitLink).toHaveAttribute('href', '/library?kind=book&orbit=1');
   await page.goto('/library?kind=book&orbit=1', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sách');
-  const bookCount = await page.locator('#library-data').evaluate((node) => JSON.parse(node.textContent).filter((document) => document.kind === 'book').length);
+  const bookCount = (await (await page.request.get('/library?index=1')).json()).filter(d => d.kind === 'book').length;
   await expect(page.locator('[data-result-count]')).toHaveText(String(bookCount));
-  await expect(page.locator('[data-kind]')).toHaveCount(0);
+  await page.locator('[data-ready]').waitFor();
+  if (await page.locator('[data-open]').isVisible()) await page.locator('[data-open]').click();
+  await page.locator('[data-kind]').selectOption('paper');
+  await expect(page).toHaveURL(/kind=paper/);
+  await expect(page).not.toHaveURL(/orbit=1/);
 });
 
 test('lesson documents are absent and old lesson filters recover to the full library', async ({ page }) => {
   await page.goto('/library?kind=lesson&orbit=1');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Thư viện Vật lý');
-  const documents = await page.locator('#library-data').evaluate((node) => JSON.parse(node.textContent));
+  const documents = await (await page.request.get('/library?index=1')).json();
   await expect(page.locator('[data-result-count]')).toHaveText(String(documents.length));
   await expect(page.locator('[data-kind] option')).toHaveCount(5);
   await expect(page.locator('[data-kind]')).not.toContainText('Bài học');
   await expect(page).not.toHaveURL(/kind=lesson|orbit=1/);
-  const kinds = await page.locator('#library-data').evaluate((node) => [...new Set(JSON.parse(node.textContent).map((document) => document.kind))]);
+  const kinds = [...new Set(documents.map(d => d.kind))];
   expect(kinds.sort()).toEqual(['book', 'magazine', 'material', 'paper']);
 });
 
 test('paper archive filters by competition and year', async ({ page }) => {
   await page.goto('/library?kind=paper&competition=ipho&year=2024');
-  await expect(page.locator('[data-paper-filters]')).toBeVisible();
+  await page.locator('[data-ready]').waitFor();
+  if (await page.locator('[data-open]').isVisible()) await page.locator('[data-open]').click();
+  await expect(page.locator('[data-competition]')).toBeVisible();
   await expect(page.locator('[data-competition]')).toHaveValue('ipho');
   await expect(page.locator('[data-year]')).toHaveValue('2024');
   await expect(page.locator('.paperGroup > h2')).toContainText('IPhO');
@@ -212,7 +219,7 @@ test('library never fetches PDFs to render cards and preserves Back state', asyn
   await expect(firstMeta).toContainText(/\d+ trang/);
   await expect(firstMeta).toContainText(/thêm \d{2}\/\d{2}\/\d{4}/i);
   await expect(firstMeta).not.toContainText(/\b(?:KB|MB|GB)\b/i);
-  const prepared = await page.locator('#library-data').evaluate((node) => JSON.parse(node.textContent));
+  const prepared = await (await page.request.get('/library?index=1')).json();
   expect(prepared.every((document) => document.addedAt && (document.pages || document.cover === null))).toBe(true);
   expect(prepared.every((document) => !Object.hasOwn(document, 'bytes'))).toBe(true);
   const search = page.getByRole('searchbox');
@@ -276,4 +283,109 @@ test('standard PDF.js viewer reaches late pages', async ({ page }, testInfo) => 
   await page.waitForFunction(() => window.PDFViewerApplication?.pdfViewer?.pagesCount === 402);
   await page.evaluate(() => { window.PDFViewerApplication.pdfViewer.currentPageNumber = 400; });
   await expect(page.locator('.page[data-page-number="400"] canvas')).toBeVisible({ timeout: 20_000 });
+});
+
+test('library appends results and preserves the first card', async ({ page }) => {
+  await page.goto('/library');
+  await page.locator('[data-ready]').waitFor();
+  const first = await page.locator('.card').first().elementHandle();
+  await page.locator('[data-more]').click();
+  await expect(page.locator('.card')).toHaveCount(60);
+  expect(await first.evaluate(node => node.isConnected)).toBe(true);
+  await page.locator('[data-view]').click();
+  await expect(page.locator('[data-results]')).toHaveClass(/list/);
+});
+
+test('reduced motion keeps navigation without loading Three.js', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const modules = [];
+  page.on('request', request => { if (request.url().includes('three.module')) modules.push(request.url()); });
+  await page.goto('/physics');
+  await expect(page.locator('.isFallback [data-satellite]').first()).toBeVisible();
+  expect(modules).toEqual([]);
+});
+
+test('a missing index preserves server-rendered links', async ({ page }) => {
+  await page.route('**/library?index=1', route => route.abort());
+  await page.goto('/library');
+  await expect(page.locator('[data-loading] button')).toBeVisible();
+  await expect(page.locator('.preview a')).toHaveCount(12);
+});
+
+test('library HTML, index cache and search responsiveness', async ({ page }, testInfo) => {
+  const response = await page.goto('/library');
+  const html = await response.body();
+  expect(html.length).toBeLessThan(100000);
+  expect(html.toString()).not.toContain('id="library-data"');
+  await page.locator('[data-ready]').waitFor();
+  const index = await page.request.get('/library?index=1');
+  const etag = index.headers().etag;
+  expect(etag).toBeTruthy();
+  const cached = await page.request.get('/library?index=1', { headers: { 'If-None-Match': etag } });
+  expect(cached.status()).toBe(304);
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBeTruthy();
+  const timings = await page.evaluate(() => {
+    const field = document.querySelector('[data-search]');
+    const samples = [];
+    for (const q of ['Irodov','IPHO','dien','điện','Irodov']) {
+      field.value = q;
+      const start = performance.now();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter' }));
+      samples.push({ q, ms:Math.round(performance.now()-start), count:document.querySelector('[data-result-count]').textContent });
+    }
+    return samples;
+  });
+  expect(timings[2].count).toEqual(timings[3].count);
+  expect(Number(timings[4].count)).toBeGreaterThan(0);
+  console.log('Library benchmark', testInfo.project.name, JSON.stringify({
+    htmlBytes:html.length, indexBytes:(await index.body()).length, gzipIndexBytes:gzipSync(await index.body()).length, timings
+  }));
+});
+
+test('guide outline works independently of canvas', async ({ page }) => {
+  await page.goto('/guides/roadmap');
+  await page.locator('.outlineToggle').click();
+  await page.locator('.studyOutline summary').first().click();
+  await expect(page.locator('.studyOutline details').first().getByText('Tìm trong thư viện')).toBeVisible();
+  await page.locator('.outlineToggle').click();
+  await expect(page.locator('[data-diagram]')).toBeVisible();
+});
+
+test('reader saves the page locally and reopens it from the shelf', async ({ page }) => {
+  // The sparse CI checkout does not ship the archive's PDF files.
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    ...Array(2).fill('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>')
+  ];
+  let pdf = '%PDF-1.4\n';
+  let xref = 'xref\n0 5\n0000000000 65535 f \n';
+  objects.forEach((obj, i) => {
+    xref += String(pdf.length).padStart(10, '0') + ' 00000 n \n';
+    pdf += (i+1) + ' 0 obj\n' + obj + '\nendobj\n';
+  });
+  pdf += xref + 'trailer\n<< /Root 1 0 R /Size 5 >>\nstartxref\n' + pdf.length + '\n%%EOF\n';
+  await page.route('**/physics/fixture.pdf', route => route.fulfill({ contentType:'application/pdf', body:pdf }));
+  await page.goto('/assets/v2/pdfjs/web/viewer.html?file=%2Fphysics%2Ffixture.pdf#page=2');
+  await expect(page.locator('#pageNumber')).toHaveValue('2', { timeout:15000 });
+  await page.locator('#studyMenu summary').click();
+  await page.getByRole('button', {name:'Đánh dấu trang'}).click();
+  await expect(page.getByRole('button', {name:'Bỏ dấu trang'})).toBeVisible();
+  await page.goto('/library');
+  const link = page.locator('[data-shelf] a').first();
+  await expect(link).toHaveText('fixture · Trang 2');
+  await link.click();
+  await expect(page.locator('#pageNumber')).toHaveValue('2');
+});
+
+test('secondary pages fit the viewport and broken links offer recovery', async ({ page }) => {
+  for (const path of ['/about', '/donate', '/donators', '/legal', '/math', '/not-a-physx-page']) {
+    const response = await page.goto(path);
+    expect(response.status()).toBe(path === '/not-a-physx-page' ? 404 : 200);
+    await expect(page.locator('main h1')).toBeVisible();
+    expect(await page.locator('main h1, main a, main button').evaluateAll(nodes => nodes.every(el => { const box = el.getBoundingClientRect(); return box.left >= -1 && box.right <= innerWidth + 1; })), path).toBe(true);
+  }
+  await page.getByRole('searchbox').fill('Irodov');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page).toHaveURL(/library\?q=Irodov/);
 });

@@ -4,6 +4,6 @@
     <p><?= e($code) ?></p>
     <h1><?= e($field) ?></h1>
     <span>Chưa mở</span>
-    <a href="/">← Hệ Mặt Trời</a>
+    <nav aria-label="Khám phá"><a href="/library">Thư viện Vật lý</a><a href="/">Hệ Mặt Trời</a></nav>
   </section>
 </main>
