@@ -334,3 +334,16 @@ test('both original guide pages render interactive diagrams', async ({ page }) =
     await expect(page.locator('[data-diagram] canvas').first()).toBeVisible();
   }
 });
+
+test('original library order and orbit search survive async index loading', async ({page}) => {
+  await page.goto('/library?kind=book&orbit=1');
+  await page.locator('[data-ready]').waitFor();
+  const titles = await page.locator('.card h2 a').allTextContents();
+  expect(titles).toHaveLength(30);
+  expect(titles).toEqual([...titles].sort(new Intl.Collator('vi').compare));
+  await expect(page.locator('[data-sort]')).toHaveValue('title');
+  await expect(page.locator('[data-kind]')).toHaveCount(0);
+  await page.locator('[data-search]').fill('Irodov');
+  await expect(page.locator('.card')).toHaveCount(4);
+  await expect(page).toHaveURL(/orbit=1/);
+});

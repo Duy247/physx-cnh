@@ -8,7 +8,10 @@ if (!isset($catalogService, $version, $documents)) {
 
 // Revalidate independently of the HTML and all filter/query parameters.
 header('Vary: Accept-Encoding');
-$etag = 'W/"' . hash('sha256', 'index-v2|' . $version . '|' . $collectionId) . '"';
+$collator = class_exists('Collator') ? new Collator('vi') : null;
+$order = $collator ? 'title' : 'source';
+header('X-Catalog-Order: ' . $order);
+$etag = 'W/"' . hash('sha256', 'index-v3|' . $order . '|' . $version . '|' . $collectionId) . '"';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: public, max-age=0, must-revalidate');
 header('ETag: ' . $etag);
@@ -40,6 +43,12 @@ foreach ($documents as $document) {
         'scope' => $document['scope'] ?? null, 'problemNumber' => $document['problemNumber'] ?? null,
     ];
     $payload[] = array_filter($record, static fn ($value, $key) => $key === 'cover' || $value !== null, ARRAY_FILTER_USE_BOTH);
+}
+// Sort once per cached index. Stable ties retain the original document order.
+if ($collator) {
+    $keys = array_map(static fn ($doc) => $collator->getSortKey($doc['title']), $payload);
+    asort($keys, SORT_STRING);
+    $payload = array_map(static fn ($i) => $payload[$i], array_keys($keys));
 }
 $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 if (function_exists("apcu_store")) apcu_store($etag, $json, 3600);

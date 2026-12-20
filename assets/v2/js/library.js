@@ -5,10 +5,11 @@
   const yieldForInput = () => window.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve, 0));
   const controls = root.querySelectorAll('select');
   for (const control of controls) control.disabled = true;
-  let documents;
+  let documents, titleSorted;
   try {
     const response = await fetch(location.pathname + '?index=1');
     if (!response.ok) throw Error(response.status);
+    titleSorted = response.headers.get('X-Catalog-Order') === 'title';
     const raw = await response.text();
     await yieldForInput();
     documents = JSON.parse(raw);
@@ -99,12 +100,13 @@
     history.replaceState({ visible }, '', url);
   };
   const orders = new Map();
+  if (titleSorted) orders.set('title', documents);
   const searchKey = d => d.searchText ??= normalize([d.title, ...(d.authors || []), d.description, d.competitionLabel, d.competition, d.year].join(' '));
   // Normalize in short batches during spare time. A query can fill any remaining keys.
   if ('requestIdleCallback' in window) {
     let next = 0;
     const warm = deadline => {
-      const end = Math.min(next + 48, documents.length);
+      const end = Math.min(next + 24, documents.length);
       while (next < end && deadline.timeRemaining() > 4) searchKey(documents[next++]);
       if (next < documents.length) requestIdleCallback(warm);
     };
@@ -170,7 +172,7 @@
     groups.clear();
     const previews = initial ? [...grid.querySelectorAll('.preview')] : [];
     const reuse = previews.length && current.kind !== 'paper' && !current.q &&
-      previews.every((el, i) => el.dataset.slug === results[i]?.slug && results[i].kind !== 'paper' && results[i].cover);
+      previews.every((el, i) => el.dataset.slug === results[i]?.slug && results[i].cover);
     if (!reuse) grid.replaceChildren();
     drawn = reuse ? previews.length : 0;
     draw();

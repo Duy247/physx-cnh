@@ -33,7 +33,11 @@ $initialCount = count($initialDocuments);
       }
       foreach ($preview as [, $doc]):
           $cover = $catalogService->coverUrl($doc);
+          $paperType = $doc['paperType'] ?? '';
+          $role = $doc['role'] ?? '';
           $facts = array_filter([
+              ['theoretical' => 'Lý thuyết', 'experimental' => 'Thực nghiệm'][$paperType] ?? $paperType,
+              ['problem' => 'Đề', 'solution' => 'Đáp án'][$role] ?? $role,
               strtoupper($doc['language'] ?? ''),
               !empty($doc['pages']) ? $doc['pages'] . ' trang' : '',
               !empty($doc['addedAt']) ? 'thêm ' . implode('/', array_reverse(explode('-', $doc['addedAt']))) : '',
