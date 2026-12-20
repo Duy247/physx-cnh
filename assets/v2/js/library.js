@@ -34,7 +34,9 @@
   let visible = Math.min(documents.length + 30, history.state?.visible || 30);
 
   const params = new URLSearchParams(location.search);
-  input.value = params.get('q') || input.value || '';
+  // Preserve text entered while the network request was in flight.
+  if (input.value === input.defaultValue) input.value = params.get('q') || input.value;
+  if (navigator.platform.includes('Mac')) root.querySelector('kbd').textContent = '⌘ K';
   if (kindSelect && params.get('kind') && [...kindSelect.options].some((option) => option.value === params.get('kind'))) kindSelect.value = params.get('kind');
   if (languageSelect && params.get('language')) languageSelect.value = params.get('language');
   if (sortSelect && params.get('sort')) sortSelect.value = params.get('sort');
@@ -48,7 +50,8 @@
   addOptions(yearSelect, [...new Set(paperDocuments.map((document) => String(document.year)))].sort((left, right) => (right === 'Collection') - (left === 'Collection') || Number(right) - Number(left)).map((year) => [year, yearLabel(year)]));
   if (competitionSelect && params.get('competition')) competitionSelect.value = params.get('competition');
   if (yearSelect && params.get('year')) yearSelect.value = params.get('year');
-  const addedDate = (value) => value ? new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00Z`)) : '';
+  const dates = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+  const addedDate = (value) => value ? dates.format(new Date(`${value}T00:00:00Z`)) : '';
   const fileIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
   const arrow = '<svg class="arrow" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M7 17 17 7M7 7h10v10"/></svg>';
 
@@ -67,6 +70,15 @@
     history.replaceState({ visible }, '', url);
   };
   const orders = new Map();
+  const searchKey = d => d.searchText ??= normalize([d.title, ...(d.authors || []), d.description, d.competitionLabel, d.competition, d.year].join(' '));
+  if ('requestIdleCallback' in window) {
+    let next = 0;
+    const warm = deadline => {
+      while (next < documents.length && deadline.timeRemaining() > 2) searchKey(documents[next++]);
+      if (next < documents.length) requestIdleCallback(warm);
+    };
+    requestIdleCallback(warm);
+  }
   const collator = new Intl.Collator('vi', { numeric: true });
   function ordered(sort) {
     if (!orders.has(sort)) {
@@ -77,17 +89,29 @@
   }
   function matches(d, tokens) {
     if (!tokens.length) return true;
-    d.searchText ??= normalize([d.title, ...(d.authors || []), d.description, d.competitionLabel, d.competition, d.year].join(' '));
-    return tokens.every(token => d.searchText.includes(token));
+    const value = searchKey(d);
+    return tokens.every(token => value.includes(token));
+  }
+  const pairs = new Map();
+  const pairKey = d => JSON.stringify([d.competition, d.year, d.paperType, d.problemNumber, d.scope, d.language]);
+  for (const d of paperDocuments) {
+    if (!d.paperType || d.problemNumber == null || !['problem','solution'].includes(d.role)) continue;
+    const key = pairKey(d);
+    if (!pairs.has(key)) pairs.set(key, []);
+    pairs.get(key).push(d);
   }
   const card = (document) => {
     const visual = document.cover
       ? `<span class="cardVisual hasCover"><img src="${escape(document.cover)}" alt="" loading="lazy" decoding="async" width="82" height="112"></span>`
       : `<span class="cardVisual">${fileIcon}</span>`;
     const authors = (document.authors || []).join(', ');
+    const pair = document.kind === 'paper' ? pairs.get(pairKey(document)) : null;
+    const partner = pair?.length === 2 && pair[0].role !== pair[1].role
+      ? pair.find(d => d.slug !== document.slug) : null;
+    const linked = partner ? `<a class="companion" href="/document/${encodeURIComponent(partner.slug)}">${partner.role === 'solution' ? 'Mở lời giải' : 'Mở đề bài'} ↗</a>` : '';
     const paperType = document.paperType ? (document.paperType === 'theoretical' ? 'Lý thuyết' : document.paperType === 'experimental' ? 'Thực nghiệm' : document.paperType) : '';
     const facts = [paperType, roleLabels[document.role] || document.role || '', String(document.language).toUpperCase(), document.pages ? `${document.pages} trang` : '', document.addedAt ? `thêm ${addedDate(document.addedAt)}` : ''].filter(Boolean).join(' · ');
-    return `<article class="card" data-slug="${escape(document.slug)}">${visual}<div><p class="meta"><span>${escape(labels[document.kind] || 'Tài liệu')}</span> ${escape(facts)}</p><h2><a href="/document/${encodeURIComponent(document.slug)}">${escape(document.title)}</a></h2>${authors ? `<p class="author">${escape(authors)}</p>` : ''}${document.description ? `<p class="description">${escape(document.description)}</p>` : ''}</div>${arrow}</article>`;
+    return `<article class="card" data-slug="${escape(document.slug)}">${visual}<div><p class="meta"><span>${escape(labels[document.kind] || 'Tài liệu')}</span> ${escape(facts)}</p><h2><a href="/document/${encodeURIComponent(document.slug)}">${escape(document.title)}</a></h2>${authors ? `<p class="author">${escape(authors)}</p>` : ''}${document.description ? `<p class="description">${escape(document.description)}</p>` : ''}${linked}</div>${arrow}</article>`;
   };
   let results = [];
   let drawn = 0;
@@ -145,7 +169,11 @@
     clear.hidden = !(current.q || current.language !== 'all' || current.competition !== 'all' || current.year !== 'all' || (current.kind !== 'all'));
   };
   let timer;
-  const update = () => { clearTimeout(timer); visible = 30; render(); };
+  const update = () => {
+    clearTimeout(timer);
+    visible = 30;
+    render();
+  };
   input.addEventListener('input', () => {
     clearTimeout(timer);
     timer = setTimeout(update, 140);

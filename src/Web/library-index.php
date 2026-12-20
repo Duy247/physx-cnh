@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 // Revalidate independently of the HTML and all filter/query parameters.
-$etag = '"' . hash('sha256', 'index-v1|' . $version . '|' . $collectionId) . '"';
+$etag = '"' . hash('sha256', 'index-v2|' . $version . '|' . $collectionId) . '"';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: public, max-age=0, must-revalidate');
 header('ETag: ' . $etag);
@@ -19,7 +19,7 @@ if (function_exists("apcu_fetch")) {
 }
 $payload = [];
 foreach ($documents as $document) {
-    $payload[] = [
+    $record = [
         'slug' => $document['slug'], 'title' => $document['title'], 'authors' => $document['authors'],
         'description' => $document['description'], 'kind' => $document['kind'], 'language' => $document['language'],
         'pages' => $document['pages'], 'addedAt' => $document['addedAt'], 'cover' => $catalogService->coverUrl($document),
@@ -27,6 +27,7 @@ foreach ($documents as $document) {
         'year' => $document['year'] ?? null, 'role' => $document['role'] ?? null, 'paperType' => $document['paperType'] ?? null,
         'scope' => $document['scope'] ?? null, 'problemNumber' => $document['problemNumber'] ?? null,
     ];
+    $payload[] = array_filter($record, static fn ($value, $key) => $key === 'cover' || $value !== null, ARRAY_FILTER_USE_BOTH);
 }
 $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 if (function_exists("apcu_store")) apcu_store($etag, $json, 3600);

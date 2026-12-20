@@ -310,3 +310,69 @@ test('a missing index preserves server-rendered links', async ({ page }) => {
   await expect(page.locator('[data-loading] button')).toBeVisible();
   await expect(page.locator('.preview a')).toHaveCount(12);
 });
+
+test('library HTML, index cache and search responsiveness', async ({ page }, testInfo) => {
+  const response = await page.goto('/library');
+  const html = await response.body();
+  expect(html.length).toBeLessThan(100000);
+  expect(html.toString()).not.toContain('id="library-data"');
+  await page.locator('[data-ready]').waitFor();
+  const index = await page.request.get('/library?index=1');
+  const etag = index.headers().etag;
+  expect(etag).toBeTruthy();
+  const cached = await page.request.get('/library?index=1', { headers: { 'If-None-Match': etag } });
+  expect(cached.status()).toBe(304);
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBeTruthy();
+  const timings = await page.evaluate(() => {
+    const field = document.querySelector('[data-search]');
+    const samples = [];
+    for (const q of ['Irodov','IPHO','dien','điện','Irodov']) {
+      field.value = q;
+      const start = performance.now();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter' }));
+      samples.push({ q, ms:Math.round(performance.now()-start), count:document.querySelector('[data-result-count]').textContent });
+    }
+    return samples;
+  });
+  expect(timings[2].count).toEqual(timings[3].count);
+  expect(Number(timings[4].count)).toBeGreaterThan(0);
+  console.log('Library benchmark', testInfo.project.name, JSON.stringify({
+    htmlBytes:html.length, indexBytes:(await index.body()).length, timings
+  }));
+});
+
+test('guide outline works independently of canvas', async ({ page }) => {
+  await page.goto('/guides/roadmap');
+  await page.locator('.outlineToggle').click();
+  await page.locator('.studyOutline summary').first().click();
+  await expect(page.locator('.studyOutline details').first().getByText('Tìm trong thư viện')).toBeVisible();
+  await page.locator('.outlineToggle').click();
+  await expect(page.locator('[data-diagram]')).toBeVisible();
+});
+
+test('reader saves the page locally and reopens it from the shelf', async ({ page }) => {
+  // The sparse CI checkout does not ship the archive's PDF files.
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+    ...Array(2).fill('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>')
+  ];
+  let pdf = '%PDF-1.4\n';
+  let xref = 'xref\n0 5\n0000000000 65535 f \n';
+  objects.forEach((obj, i) => {
+    xref += String(pdf.length).padStart(10, '0') + ' 00000 n \n';
+    pdf += (i+1) + ' 0 obj\n' + obj + '\nendobj\n';
+  });
+  pdf += xref + 'trailer\n<< /Root 1 0 R /Size 5 >>\nstartxref\n' + pdf.length + '\n%%EOF\n';
+  await page.route('**/physics/fixture.pdf', route => route.fulfill({ contentType:'application/pdf', body:pdf }));
+  await page.goto('/assets/v2/pdfjs/web/viewer.html?file=%2Fphysics%2Ffixture.pdf#page=2');
+  await expect(page.locator('#pageNumber')).toHaveValue('2', { timeout:15000 });
+  await page.locator('#studyMenu summary').click();
+  await page.getByRole('button', {name:'Đánh dấu trang'}).click();
+  await expect(page.getByRole('button', {name:'Bỏ dấu trang'})).toBeVisible();
+  await page.goto('/library');
+  const link = page.locator('[data-shelf] a').first();
+  await expect(link).toHaveText('fixture · Trang 2');
+  await link.click();
+  await expect(page.locator('#pageNumber')).toHaveValue('2');
+});

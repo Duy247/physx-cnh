@@ -67,7 +67,7 @@
   addEventListener('pagehide', remember);
   document.addEventListener('visibilitychange', () => { if (document.hidden) remember(); });
   document.addEventListener('webviewerloaded', () => {
-    window.PDFViewerApplication?.initializedPromise.then(() => {
+    window.PDFViewerApplication?.initializedPromise?.then(() => {
       const bus = window.PDFViewerApplication.eventBus;
       bus.on('pagesinit', schedule);
       bus.on('pagechanging', schedule);

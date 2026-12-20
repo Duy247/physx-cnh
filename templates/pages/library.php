@@ -24,6 +24,7 @@ $initialCount = count($initialDocuments);
     <div class="matches">
     <div data-active></div>
     <div class="resultHeading" role="status"><p><strong data-result-count><?= $initialCount ?></strong> tài liệu phù hợp</p><button type="button" data-clear hidden>Xóa bộ lọc</button></div>
+    <noscript>Hãy bật JavaScript để tìm kiếm và lọc toàn bộ thư viện.</noscript>
     <p data-loading role="status">Đang tải bộ tìm kiếm…</p>
     <div class="grid" data-results>
       <?php if (empty($_GET['q']) && empty($_GET['competition']) && empty($_GET['year']) && empty($_GET['language'])): ?>
