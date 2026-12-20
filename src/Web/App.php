@@ -34,17 +34,13 @@ final class App
         }
         if ($path === '/physics') {
             $supportedKinds = ['book', 'paper', 'material', 'magazine'];
-            $latest = [];
-            foreach ($this->catalog->documents() as $document) {
-                if (!in_array($document['kind'] ?? '', $supportedKinds, true)) continue;
-                $date = $document['addedAt'] ?? '';
-                if (count($latest) === 4 && $date <= ($latest[3]['addedAt'] ?? '')) continue;
-                $latest[] = $document;
-                usort($latest, static fn ($a, $b) => strcmp($b['addedAt'] ?? '', $a['addedAt'] ?? ''));
-                if (count($latest) > 4) array_pop($latest);
-            }
+            $documents = array_values(array_filter(
+                $this->catalog->documents(),
+                static fn (array $document): bool => in_array($document['kind'] ?? '', $supportedKinds, true),
+            ));
+            usort($documents, static fn (array $left, array $right): int => strcmp((string) ($right['addedAt'] ?? ''), (string) ($left['addedAt'] ?? '')));
             $this->page('physics', 'Vật lý — Thư viện chuyên', 'physics', true, [
-                'inbound' => $latest,
+                'inbound' => array_slice($documents, 0, 4),
             ]);
         }
         if ($path === '/about') {
@@ -129,11 +125,6 @@ final class App
             $documents = array_values(array_filter($documents, static fn (array $document): bool => ($document['collectionId'] ?? '') === $collectionId));
         }
 
-        if (($_GET['index'] ?? '') === '1') {
-            $catalogService = $this->catalog;
-            $version = ($all['generatedAt'] ?? '') . '|' . filemtime(__DIR__ . '/../../physics/catalog/public-snapshot.json');
-            require __DIR__ . '/library-index.php';
-        }
         $kind = isset($_GET['kind']) && in_array($_GET['kind'], ['book', 'paper', 'material', 'magazine'], true) ? (string) $_GET['kind'] : 'all';
         $orbit = ($_GET['orbit'] ?? '') === '1' && $kind !== 'all';
         $titles = ['book' => 'Sách', 'paper' => 'Đề thi & đáp án', 'material' => 'Tài liệu và handout', 'magazine' => 'Tạp chí Vật lý'];
@@ -149,7 +140,6 @@ final class App
             'documents' => $documents,
             'initialDocuments' => $scoped,
             'heading' => $heading,
-            'collectionTitle' => $collection['title'] ?? '',
             'kind' => $kind,
             'orbit' => $orbit,
             'catalogService' => $this->catalog,

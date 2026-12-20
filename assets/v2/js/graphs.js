@@ -1,42 +1,12 @@
 (() => {
   const page = document.querySelector('[data-graph-page]');
-  if (!page) return;
+  if (!page || !window.go) return;
   fetch('/data/graphs.json', { credentials: 'same-origin' }).then((response) => {
     if (!response.ok) throw new Error('Không thể tải dữ liệu sơ đồ.');
     return response.json();
   }).then((graphs) => {
     const graph = graphs[page.dataset.graphPage];
     if (!graph) throw new Error('Không tìm thấy sơ đồ.');
-    const outline = document.createElement('section');
-    outline.className = 'studyOutline';
-    const toggle = document.createElement('button');
-    toggle.className = 'outlineToggle';
-    const diagramShell = page.querySelector('[data-graph-shell]');
-    diagramShell.before(toggle, outline);
-    for (const node of graph.model.nodeDataArray) {
-      if (!node.text) continue;
-      const row = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.textContent = node.text;
-      const description = document.createElement('div');
-      description.innerHTML = graph.descriptions[node.text]?.content || '';
-      const link = document.createElement('a');
-      link.href = '/library?q=' + encodeURIComponent(node.text);
-      link.textContent = 'Tìm trong thư viện';
-      row.append(summary, description, link);
-      outline.append(row);
-    }
-    outline.hidden = !!window.go;
-    diagramShell.hidden = !window.go;
-    toggle.hidden = !window.go;
-    toggle.textContent = 'Xem danh sách';
-    toggle.onclick = () => {
-      outline.hidden = !outline.hidden;
-      diagramShell.hidden = !outline.hidden;
-      toggle.textContent = outline.hidden ? 'Xem danh sách' : 'Xem sơ đồ';
-      if (outline.hidden) diagram.requestUpdate();
-    };
-    if (!window.go) return;
     const go = window.go;
     const $ = go.GraphObject.make;
     const host = page.querySelector('[data-diagram]');

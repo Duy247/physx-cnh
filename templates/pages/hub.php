@@ -2,7 +2,7 @@
   <div class="world"><div class="stage hub" data-planetary="hub"><div class="aura"></div><div class="vignette"></div>
     <nav class="planetLabelLayer" aria-label="Các không gian học tập">
       <?php foreach ([['Toán học','/math',false,4],['Vật lý','/physics',true,2],['Tin học','/it',false,6],['Hóa học','/chemistry',false,1]] as [$field,$href,$active,$planetIndex]): ?>
-        <a class="planetLabel<?= $active ? ' isActive' : ' isStone' ?>" href="<?= $href ?>" data-hub-planet="<?= $planetIndex ?>"><i></i><span><?= e($field) ?><?php if (!$active): ?><small aria-hidden="true"> · Chưa mở</small><?php endif; ?></span></a>
+        <a class="planetLabel<?= $active ? ' isActive' : ' isStone' ?>" href="<?= $href ?>" data-hub-planet="<?= $planetIndex ?>"><i></i><span><?= e($field) ?></span></a>
       <?php endforeach; ?>
     </nav>
     <a class="deepSpaceGateway" href="https://astronomy.physx-cnh.com" aria-label="Đi xa hơn đến không gian Thiên văn học">
@@ -26,7 +26,7 @@
           <?php for ($copy = 0; $copy < 2; $copy++): ?>
             <div class="showcaseSet"<?= $copy ? ' aria-hidden="true"' : '' ?>>
               <?php foreach ($showcaseImages as $index => $source): ?>
-                <figure class="showcaseFrame"><img src="<?= e($source) ?>" alt="<?= $copy ? '' : 'Hoạt động PhysX-CNH – ảnh ' . ($index + 1) ?>" loading="lazy" decoding="async"></figure>
+                <figure class="showcaseFrame"><img src="<?= e($source) ?>" alt="<?= $copy ? '' : 'Hoạt động PhysX-CNH – ảnh ' . ($index + 1) ?>" loading="<?= $index < 3 && !$copy ? 'eager' : 'lazy' ?>" decoding="async"></figure>
               <?php endforeach; ?>
             </div>
           <?php endfor; ?>

@@ -6,11 +6,10 @@
   const sources = ['K2-18 b', 'LHS 1140 b', 'TRAPPIST-1 e', 'TRAPPIST-1 f', 'TRAPPIST-1 g', 'Proxima Centauri b'];
   const sourceNode = document.querySelector('[data-relay-source]');
   if (sourceNode) {
-    let source;
-    try { source = sessionStorage.getItem('physx-relay-source'); } catch {}
+    let source = sessionStorage.getItem('physx-relay-source');
     if (!source || !sources.includes(source)) {
       source = sources[Math.floor(Math.random() * sources.length)];
-      try { sessionStorage.setItem('physx-relay-source', source); } catch {}
+      sessionStorage.setItem('physx-relay-source', source);
     }
     sourceNode.textContent = source;
   }
@@ -65,40 +64,4 @@
     render();
   }
 
-})();
-
-(() => {
-  const shelf = document.querySelector('[data-shelf]');
-  if (!shelf) return;
-  function refresh() {
-    shelf.replaceChildren();
-    shelf.hidden = true;
-    for (const [key, title] of [['marks','Đã đánh dấu'], ['recent','Đọc gần đây']]) {
-      let records;
-      try { records = JSON.parse(localStorage.getItem('physx-' + key)); } catch { continue; }
-      if (!Array.isArray(records) || !records.length) continue;
-      const heading = document.createElement('h2');
-      heading.textContent = title;
-      shelf.append(heading);
-      for (const record of records) {
-        if (!record || !/^\/physics\/[^?#]+\.pdf$/i.test(record.file) || !Number.isSafeInteger(record.page)) continue;
-        const link = document.createElement('a');
-        link.href = '/assets/v2/pdfjs/web/viewer.html?file=' + encodeURIComponent(record.file) + '#page=' + record.page;
-        link.textContent = record.title + ' · Trang ' + record.page;
-        shelf.append(link);
-        shelf.hidden = false;
-      }
-      const clear = document.createElement('button');
-      clear.textContent = key === 'marks' ? 'Xóa các dấu trang' : 'Xóa lịch sử đọc';
-      clear.onclick = () => {
-        if (confirm(clear.textContent + '?')) {
-          localStorage.removeItem('physx-' + key);
-          refresh();
-        }
-      };
-      shelf.append(clear);
-    }
-  }
-  refresh();
-  addEventListener('pageshow', refresh);
 })();
